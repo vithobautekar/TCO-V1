@@ -1,0 +1,1600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NATRAX · Tyre Test Planner</title>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+<style>
+/* ─── Design Tokens ───────────────────────────────────────── */
+:root {
+  --ink:        #1a1f2e;
+  --track:      #0e2a4a;
+  --asphalt:    #2c3e56;
+  --stripe:     #e8891a;
+  --stripe-dim: #f0a94a;
+  --chalk:      #f9fafb;
+  --line:       #e2e8f0;
+  --muted:      #64748b;
+  --success:    #1e7d4f;
+  --warning:    #b85c00;
+  --danger:     #c0392b;
+  --carryover:  #5b3fa0;
+  --paper:      #ffffff;
+
+  --font-display: 'Georgia', 'Times New Roman', serif;
+  --font-body: 'Segoe UI', 'Inter', -apple-system, sans-serif;
+  --font-mono: 'Consolas', 'Courier New', monospace;
+
+  --text-xs:  0.75rem;
+  --text-sm:  0.875rem;
+  --text-base: 1rem;
+  --text-lg:  1.125rem;
+  --text-xl:  1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.25rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  --r-sm: 4px;
+  --r-md: 8px;
+  --r-lg: 12px;
+
+  --shadow-sm: 0 1px 3px rgba(14,42,74,0.08);
+  --shadow-md: 0 4px 12px rgba(14,42,74,0.12);
+  --shadow-lg: 0 8px 24px rgba(14,42,74,0.16);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; scroll-behavior: smooth; }
+body { font-family: var(--font-body); background: var(--chalk); color: var(--ink); line-height: 1.6; min-height: 100vh; }
+
+/* ─── App Shell ───────────────────────────────────────────── */
+#app-header { background: var(--track); color: var(--paper); padding: var(--space-3) var(--space-8); display: flex; align-items: center; gap: var(--space-4); position: sticky; top: 0; z-index: 100; box-shadow: var(--shadow-md); }
+.header-logo { display: flex; align-items: center; gap: var(--space-3); }
+.header-logo svg { flex-shrink: 0; }
+.header-title { font-family: var(--font-display); font-size: var(--text-lg); font-weight: 700; line-height: 1.2; }
+.header-subtitle { font-size: var(--text-xs); color: rgba(255,255,255,0.6); text-transform: uppercase; letter-spacing: 0.08em; }
+.header-spacer { flex: 1; }
+
+#step-indicator { display: flex; align-items: flex-start; gap: 0; font-size: var(--text-xs); }
+.step-wrapper { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 65px; position: relative; }
+.step-dot { width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.3); display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 600; color: rgba(255,255,255,0.4); transition: all 0.2s; }
+.step-label { font-size: 9px; text-align: center; color: rgba(255,255,255,0.5); line-height: 1.1; transition: all 0.2s; white-space: nowrap; }
+.step-wrapper.active .step-dot { border-color: var(--stripe); background: var(--stripe); color: white; box-shadow: 0 0 8px rgba(232, 137, 26, 0.4); }
+.step-wrapper.active .step-label { color: white; font-weight: 600; }
+.step-wrapper.done .step-dot { border-color: rgba(255,255,255,0.6); background: rgba(255,255,255,0.15); color: rgba(255,255,255,0.8); }
+.step-wrapper.done .step-label { color: rgba(255,255,255,0.8); }
+.step-line { width: 20px; height: 2px; background: rgba(255,255,255,0.15); margin-top: 11px; }
+.step-line.done { background: rgba(255,255,255,0.4); }
+
+/* ─── Main Content ────────────────────────────────────────── */
+#app-main { max-width: 1300px; margin: 0 auto; padding: var(--space-6) var(--space-6); }
+.screen { display: none; }
+.screen.active { display: block; }
+.card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--space-6); box-shadow: var(--shadow-sm); }
+.card-sm { padding: var(--space-4); }
+.screen-title { font-family: var(--font-display); font-size: var(--text-2xl); color: var(--track); margin-bottom: var(--space-2); line-height: 1.25; }
+.screen-lead { color: var(--muted); font-size: var(--text-sm); margin-bottom: var(--space-5); max-width: 640px; }
+.section-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); font-weight: 700; margin-bottom: var(--space-3); }
+
+/* ─── Buttons ─────────────────────────────────────────────── */
+.btn { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-radius: var(--r-md); font-size: var(--text-sm); font-weight: 600; cursor: pointer; border: none; transition: all 0.15s; font-family: var(--font-body); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn-primary { background: var(--stripe); color: white; }
+.btn-primary:not(:disabled):hover { background: var(--stripe-dim); }
+.btn-secondary { background: var(--chalk); color: var(--asphalt); border: 1px solid var(--line); }
+.btn-secondary:not(:disabled):hover { background: var(--line); }
+.btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+.btn-ghost:not(:disabled):hover { color: var(--ink); background: var(--chalk); }
+.btn-track { background: var(--track); color: white; }
+.btn-track:not(:disabled):hover { background: var(--asphalt); }
+.btn-lg { padding: var(--space-3) var(--space-6); font-size: var(--text-base); }
+
+/* ─── UI Elements ─────────────────────────────────────────── */
+.upload-zone { border: 2px dashed var(--line); border-radius: var(--r-lg); padding: var(--space-8) var(--space-6); text-align: center; cursor: pointer; transition: all 0.15s; background: var(--chalk); }
+.upload-zone:hover, .upload-zone.drag-over { border-color: var(--stripe); background: #fff8f0; }
+.upload-zone input[type="file"] { display: none; }
+.upload-icon { width: 40px; height: 40px; margin: 0 auto var(--space-3); color: var(--muted); }
+.upload-label { font-size: var(--text-base); font-weight: 600; color: var(--asphalt); margin-bottom: var(--space-1); }
+.upload-hint { font-size: var(--text-xs); color: var(--muted); }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-lg); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+thead tr { background: var(--track); color: white; }
+thead th { padding: var(--space-2) var(--space-3); text-align: left; font-size: 11px; text-transform: uppercase; font-weight: 600; white-space: nowrap; }
+tbody tr { border-bottom: 1px solid var(--line); transition: background 0.1s; }
+tbody tr:last-child { border-bottom: none; }
+tbody td { padding: var(--space-2) var(--space-3); vertical-align: top; }
+
+.badge { display: inline-flex; align-items: center; padding: 2px var(--space-2); border-radius: 999px; font-size: 10px; font-weight: 700; text-transform: uppercase; }
+.badge-muted { background: var(--chalk); color: var(--muted); border: 1px solid var(--line); }
+.badge-carryover { background: #f0ebff; color: var(--carryover); }
+.badge-warning { background: #fff3e0; color: var(--warning); }
+.pill { display: inline-flex; align-items: center; padding: 2px 6px; border-radius: var(--r-sm); font-size: 10px; font-weight: 600; border: 1px solid transparent; margin-right: 4px; }
+.pill-track { background: var(--track); color: white; }
+.pill-orange { background: #fff0d9; color: var(--stripe); border-color: #f0a94a; }
+.pill-sub { background: #e8f4fd; color: #1565c0; border-color: #90caf9; }
+
+.flex { display: flex; } .items-center { align-items: center; } .justify-between { justify-content: space-between; } .justify-end { justify-content: flex-end; } .gap-2 { gap: var(--space-2); } .gap-3 { gap: var(--space-3); }
+.mt-4 { margin-top: var(--space-4); } .mb-4 { margin-bottom: var(--space-4); }
+.text-muted { color: var(--muted); } .font-bold { font-weight: 700; } .font-mono { font-family: var(--font-mono); }
+
+/* Status Toggle */
+.status-toggle { display: flex; gap: var(--space-2); }
+.status-btn { padding: var(--space-1) var(--space-3); border-radius: 999px; font-size: var(--text-xs); font-weight: 600; cursor: pointer; border: 2px solid transparent; transition: all 0.15s; background: var(--chalk); color: var(--muted); }
+.status-btn.active-complete { background: #e6f4ed; color: var(--success); border-color: var(--success); }
+.status-btn.active-pending { background: #fff3e0; color: var(--warning); border-color: var(--warning); }
+
+.progress-bar-wrap { background: var(--line); border-radius: 999px; height: 6px; overflow: hidden; }
+.progress-bar-fill { height: 100%; background: var(--stripe); border-radius: 999px; transition: width 0.4s ease; }
+
+/* ─── Denser Plan Grid & Drag-Drop UI ─────────────────────── */
+.plan-grid-table { font-size: 11px; }
+.plan-cell { min-width: 95px; vertical-align: top; padding: 4px !important; border: 1px dashed transparent; transition: background 0.1s; }
+.plan-session { background: #e8f0fe; border-radius: 4px; padding: 4px 6px; margin-bottom: 2px; border-left: 3px solid var(--track); cursor: grab; transition: opacity 0.15s, transform 0.15s; font-size: 10px; line-height: 1.3;}
+.plan-session:active { cursor: grabbing; }
+.plan-session.dragging { opacity: 0.4; transform: scale(0.95); z-index: 100; }
+.plan-session.clubbed { border-left-color: var(--success); background: #e6f4ed; }
+.plan-session.carryover { border-left-color: var(--carryover); background: #f0ebff; }
+.plan-session.substituted { border-left-color: #8b5cf6; background: #f3e8ff; }
+.plan-cell.drag-target { background: #fff8f0 !important; border-color: var(--stripe); border-radius: var(--r-sm); }
+
+/* Project-Level Drag Zones */
+.project-dropzone { border: 2px dashed transparent; transition: all 0.2s; border-radius: var(--r-lg); min-height: 60px; }
+.project-dropzone.drag-active { border-color: var(--line); background: rgba(0,0,0,0.01); }
+.project-dropzone.drag-over { border-color: var(--stripe) !important; background: #fff8f0 !important; }
+
+.project-dragger { display: flex; align-items: flex-start; gap: 6px; cursor: grab; padding: 2px; border-radius: 4px; transition: background 0.2s; }
+.project-dragger:hover { background: rgba(0,0,0,0.04); }
+.project-dragger:active { cursor: grabbing; }
+.project-dragger.dragging { opacity: 0.4; }
+.drag-handle-icon { color: var(--muted); opacity: 0.4; font-size: 14px; margin-top: 2px; transition: opacity 0.2s; }
+.project-dragger:hover .drag-handle-icon { opacity: 1; }
+
+.future-week-block { background: #fafbfc; border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--space-3); margin-bottom: var(--space-4); }
+
+/* ─── Capacity Bar ────────────────────────────────────────── */
+.capacity-row { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-2); }
+.capacity-label { width: 65px; font-size: 11px; color: var(--ink); font-weight: 600; flex-shrink: 0; text-align: left; }
+.capacity-bar-wrap { flex: 1; background: var(--chalk); border: 1px solid var(--line); border-radius: 4px; height: 12px; position: relative; overflow: hidden; }
+.capacity-bar-fill-baseline { position: absolute; left: 0; top: 0; height: 100%; border-radius: 3px; background: #c2cbd6; opacity: 0.6; }
+.capacity-bar-fill-opt { position: absolute; left: 0; top: 0; height: 100%; border-radius: 3px; background: var(--track); transition: width 0.3s ease; }
+.capacity-hours { width: 90px; font-size: 10px; font-family: var(--font-mono); text-align: right; color: var(--muted); }
+
+/* ─── Layouts ─────────────────────────────────────────────── */
+.two-panel { display: grid; grid-template-columns: 1fr 300px; gap: var(--space-4); align-items: start; }
+.savings-panel { position: sticky; top: 80px; }
+.savings-total { font-family: var(--font-display); font-size: var(--text-2xl); color: var(--success); font-weight: 700; line-height: 1; margin-bottom: 2px;}
+.chart-container { position: relative; height: 160px; background: white;}
+
+#loading-overlay { display: none; position: fixed; inset: 0; background: rgba(14,42,74,0.85); z-index: 1000; align-items: center; justify-content: center; flex-direction: column; gap: var(--space-4); color: white; font-size: var(--text-lg); backdrop-filter: blur(4px); }
+#loading-overlay.show { display: flex; }
+.spinner { width: 40px; height: 40px; border: 3px solid rgba(255,255,255,0.2); border-top-color: var(--stripe); border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ─── Welcome Screen (Landing Page) ─────────────────────── */
+.welcome-layout {
+  display: flex;
+  flex-direction: column;
+  padding: 40px 20px;
+}
+
+.welcome-top {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px;
+  align-items: center;
+  margin-bottom: 60px;
+}
+
+.welcome-eyebrow {
+  color: #e8a05a;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-size: 12px;
+  margin-bottom: 16px;
+}
+
+.welcome-title-new {
+  font-family: var(--font-display);
+  font-size: 48px;
+  color: var(--track);
+  line-height: 1.15;
+  margin-bottom: 20px;
+}
+
+.welcome-desc-new {
+  font-size: 16px;
+  color: var(--muted);
+  line-height: 1.6;
+  margin-bottom: 36px;
+  max-width: 420px;
+}
+
+.welcome-actions-new {
+  display: flex;
+  gap: 16px;
+}
+
+.btn-welcome-dark {
+  background: var(--track);
+  color: white;
+  padding: 14px 24px;
+  border-radius: 8px;
+  border: none;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+.btn-welcome-dark:hover { opacity: 0.9; }
+
+.btn-welcome-orange {
+  background: #de9b52;
+  color: white;
+  padding: 14px 24px;
+  border-radius: 8px;
+  border: none;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+.btn-welcome-orange:hover { opacity: 0.9; }
+
+/* Mock Gantt Graphic */
+.mock-gantt {
+  background: white;
+  border-radius: 12px;
+  padding: 24px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+  border: 1px solid var(--line);
+}
+.gantt-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+.gantt-title { font-weight: 700; font-size: 12px; display: flex; align-items: center; gap: 8px; color: var(--track); }
+.gantt-select { border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 11px; color: var(--muted); }
+.gantt-row { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
+.gantt-label { width: 25px; font-size: 11px; font-weight: 600; color: var(--track); text-align: right; }
+.gantt-track { flex: 1; position: relative; height: 10px; border-radius: 5px; background: transparent; }
+.gantt-bar { position: absolute; height: 100%; border-radius: 5px; }
+.gantt-bar.blue { background: #4a8df8; }
+.gantt-bar.orange { background: #e8a05a; }
+.gantt-bar.purple { background: #8b5cf6; }
+.gantt-bar.green { background: #71b071; }
+.gantt-axis { display: flex; justify-content: space-between; margin-top: 24px; margin-left: 41px; color: var(--muted); font-size: 10px; }
+
+/* Stats Row */
+.welcome-stats-new { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-bottom: 30px; }
+.stat-card-new { background: white; border-radius: 12px; padding: 24px; display: flex; align-items: center; gap: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.02); border: 1px solid var(--line); }
+.stat-icon { width: 50px; height: 50px; border-radius: 50%; background: #f8fafc; display: flex; align-items: center; justify-content: center; }
+.stat-icon svg { width: 24px; height: 24px; color: var(--track); }
+.stat-num-new { font-size: 28px; font-weight: 700; color: var(--track); line-height: 1; margin-bottom: 6px; }
+.stat-label-new { font-size: 10px; font-weight: 700; color: var(--muted); letter-spacing: 0.05em; text-transform: uppercase; }
+
+.welcome-footer-note { text-align: center; color: var(--muted); font-size: 13px; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 20px; font-weight: 500;}
+
+@media (max-width: 900px) { 
+  .two-panel { grid-template-columns: 1fr; } .savings-panel { position: static; }
+  .welcome-top { grid-template-columns: 1fr; gap: 30px; }
+  .welcome-stats-new { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) { #app-main { padding: var(--space-4); } .card { padding: var(--space-4); } #step-indicator { display: none; } .welcome-actions-new { flex-direction: column; } }
+</style>
+</head>
+<body>
+
+<div id="loading-overlay">
+  <div class="spinner"></div>
+  <div id="loading-text">Optimising schedule…</div>
+</div>
+
+<header id="app-header">
+  <div class="header-logo">
+    <svg width="28" height="28" viewBox="0 0 32 32" fill="none">
+      <rect width="32" height="32" rx="8" fill="#e8891a"/>
+      <rect x="6" y="14" width="20" height="4" rx="2" fill="white"/>
+      <circle cx="10" cy="22" r="3" fill="white"/>
+      <circle cx="22" cy="22" r="3" fill="white"/>
+      <path d="M12 14 L16 8 L20 14" stroke="white" stroke-width="2" stroke-linejoin="round" fill="none"/>
+    </svg>
+    <div>
+      <div class="header-title">NATRAX Tyre Planner</div>
+    </div>
+  </div>
+  <div class="header-spacer"></div>
+  <div id="step-indicator"></div>
+</header>
+
+<main id="app-main">
+
+  <div id="screen-welcome" class="screen active">
+    <div class="welcome-layout">
+      
+      <div class="welcome-top">
+        <div class="welcome-text-col">
+          <div class="welcome-eyebrow">Automated Matrix Allocation</div>
+          <h1 class="welcome-title-new">Weekly Test<br>Session Planner</h1>
+          <p class="welcome-desc-new">Automate complex track assignments, dynamically group projects for cost savings, and instantly generate production-ready PDF Gantt schedules.</p>
+          
+          <div class="welcome-actions-new">
+            <button class="btn-welcome-dark" onclick="App.startEstablished()">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+              Start with last week's plan
+            </button>
+            <button class="btn-welcome-orange" onclick="App.startFresh()">
+              First time ? Skip to new plan &rarr;
+            </button>
+          </div>
+        </div>
+
+        <div class="welcome-graphic-col">
+          <div class="mock-gantt">
+            <div class="gantt-header">
+               <div class="gantt-title">
+                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                 WEEKLY PLAN OVERVIEW
+               </div>
+               <div class="gantt-select">This Week v</div>
+            </div>
+            <div class="gantt-body">
+              <div class="gantt-row"><div class="gantt-label">T1</div><div class="gantt-track"><div class="gantt-bar blue" style="left:5%; width:30%;"></div></div></div>
+              <div class="gantt-row"><div class="gantt-label">T3</div><div class="gantt-track"><div class="gantt-bar orange" style="left:25%; width:60%;"></div></div></div>
+              <div class="gantt-row"><div class="gantt-label">T5</div><div class="gantt-track"><div class="gantt-bar purple" style="left:5%; width:20%;"></div><div class="gantt-bar purple" style="left:42%; width:55%;"></div></div></div>
+              <div class="gantt-row"><div class="gantt-label">T13</div><div class="gantt-track"><div class="gantt-bar green" style="left:5%; width:30%;"></div></div></div>
+              <div class="gantt-row"><div class="gantt-label">T16</div><div class="gantt-track"><div class="gantt-bar blue" style="left:24%; width:50%;"></div></div></div>
+            </div>
+            <div class="gantt-axis">
+              <span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="welcome-stats-new">
+         <div class="stat-card-new">
+           <div class="stat-icon">
+             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 8.2c0 7.3-8 11.8-8 11.8z"/><circle cx="12" cy="10" r="3"/></svg>
+           </div>
+           <div>
+             <div class="stat-num-new">13</div>
+             <div class="stat-label-new">ACTIVE TEST TRACKS</div>
+           </div>
+         </div>
+         <div class="stat-card-new">
+           <div class="stat-icon">
+             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2M4.93 4.93l1.41 1.41M2 12h2M19.07 4.93l-1.41 1.41M22 12h-2M12 12v-4"/><path d="M12 22a10 10 0 1 0-10-10"/></svg>
+           </div>
+           <div>
+             <div class="stat-num-new">50h</div>
+             <div class="stat-label-new">WEEKLY MAX CAPACITY</div>
+           </div>
+         </div>
+         <div class="stat-card-new">
+           <div class="stat-icon">
+             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
+           </div>
+           <div>
+             <div class="stat-num-new">0%</div>
+             <div class="stat-label-new">MIN-BILLING WASTE</div>
+           </div>
+         </div>
+      </div>
+
+      <div class="welcome-footer-note">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><polyline points="9 12 11 14 15 10"></polyline></svg>
+        Built for speed. Designed for clarity.
+      </div>
+    </div>
+  </div>
+
+  <div id="screen-upload-json" class="screen">
+    <div class="screen-title">Upload last week's planning file</div>
+    <div class="screen-lead">Upload the <code>planning-[date].json</code> file saved from last Thursday's session.</div>
+
+    <div class="card">
+      <div class="upload-zone" id="upload-json-zone" onclick="document.getElementById('upload-json-input').click()">
+        <input type="file" id="upload-json-input" accept=".json" onchange="App.onJsonUpload(event)">
+        <div class="upload-icon">
+          <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect width="48" height="48" rx="12" fill="#f5f7f9"/>
+            <path d="M24 30V18M24 18L19 23M24 18L29 23" stroke="#6b7a94" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M14 34h20" stroke="#6b7a94" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="upload-label">Drop planning JSON here or click to browse</div>
+        <div class="upload-hint">File name format: planning-YYYY-MM-DD-HHMM.json</div>
+      </div>
+
+      <div id="json-upload-result" style="display:none" class="mt-4">
+        </div>
+    </div>
+  </div>
+
+  <div id="screen-completion-review" class="screen">
+    <div class="screen-title">Which sessions were completed last week?</div>
+    <div class="screen-lead">All items default to <strong>Pending</strong>. Mark completed sessions. Pending items will carry over to this week's plan.</div>
+
+    <div class="card mb-4">
+      <div class="flex items-center justify-between mb-4">
+        <div id="completion-counter" class="h3">0 of 0 marked Complete</div>
+        <div class="flex gap-2">
+          <button class="btn btn-ghost btn-sm" onclick="App.markAll('COMPLETE')">Mark all Complete</button>
+          <button class="btn btn-ghost btn-sm" onclick="App.markAll('PENDING')">Mark all Pending</button>
+        </div>
+      </div>
+      <div class="progress-bar-wrap mb-6">
+        <div class="progress-bar-fill" id="completion-progress" style="width:0%"></div>
+      </div>
+      <div class="table-wrap">
+        <table id="completion-table">
+          <thead>
+            <tr>
+              <th>Project</th>
+              <th>Make / Model</th>
+              <th>Test Type</th>
+              <th>Track(s)</th>
+              <th>Day</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="completion-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="flex justify-end gap-3">
+      <button class="btn btn-secondary" onclick="App.goTo('upload-json')">← Back</button>
+      <button class="btn btn-primary" id="btn-export-status" onclick="App.exportStatusJson()">
+        Export Status &amp; Continue →
+      </button>
+    </div>
+  </div>
+
+  <div id="screen-status-confirm" class="screen">
+    <div class="screen-title">Save the status file</div>
+    <div class="screen-lead">The completion status file has been generated. Download it and store it in SharePoint before continuing.</div>
+
+    <div class="card">
+      <div class="download-item" id="status-dl-item">
+        <div class="dl-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 16L7 11m5 5l5-5M12 16V4M6 20h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </div>
+        <div class="flex-1">
+          <div class="font-bold" id="status-filename">last-week-status.json</div>
+          <div class="text-sm text-muted">Completion status for last week's test requirements</div>
+        </div>
+        <button class="btn btn-track" onclick="App.reDownloadStatus()">Download</button>
+      </div>
+
+      <hr class="divider">
+
+      <div class="check-item">
+        <input type="checkbox" id="chk-status-downloaded" onchange="App.onStatusConfirm(this)">
+        <label for="chk-status-downloaded">I have downloaded and saved the status file to SharePoint</label>
+      </div>
+
+      <div class="flex justify-end gap-3 mt-4">
+        <button class="btn btn-secondary" onclick="App.goTo('completion-review')">← Back</button>
+        <button class="btn btn-primary" id="btn-proceed-to-excel" disabled onclick="App.goTo('plan-upload')">
+          Proceed to Plan Upload →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="screen-plan-upload" class="screen">
+    <div class="screen-title">Upload this week's test plan</div>
+    <div class="screen-lead">Upload the Excel file containing new test projects for this week.</div>
+
+    <div class="card mb-4">
+      <div class="upload-zone" onclick="document.getElementById('upload-excel-input').click()">
+        <input type="file" id="upload-excel-input" accept=".xlsx,.xls" onchange="App.onExcelUpload(event)">
+        <div class="upload-icon">
+          <svg viewBox="0 0 48 48" fill="none"><rect width="48" height="48" rx="12" fill="#f5f7f9"/><path d="M28 6H14a2 2 0 00-2 2v32a2 2 0 002 2h20a2 2 0 002-2V16L28 6z" stroke="#6b7a94" stroke-width="2"/><path d="M28 6v10h10" stroke="#6b7a94" stroke-width="2" stroke-linecap="round"/><path d="M18 24l4 4 8-8" stroke="#6b7a94" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="upload-label">Drop Excel file here or click to browse</div>
+      </div>
+      <div id="excel-upload-result" style="display:none" class="mt-4"></div>
+    </div>
+
+    <div class="flex justify-between gap-3">
+      <button class="btn btn-secondary" onclick="App.backFromPlanUpload()">← Back</button>
+      <button class="btn btn-primary" id="btn-to-preview" disabled onclick="App.goTo('import-preview')">Preview Data →</button>
+    </div>
+  </div>
+
+  <div id="screen-import-preview" class="screen">
+    <div class="flex items-center justify-between mb-2">
+      <div class="screen-title" style="margin:0">Review & Set Quota</div>
+    </div>
+    <div class="screen-lead">Confirm the parsed data is correct. Set your project capacity for the week below. Excess projects will automatically be scheduled into subsequent future weeks.</div>
+
+    <div class="card card-sm mb-4" style="background: #fff8f0; border-color: var(--stripe-dim);">
+      <div class="flex items-center gap-4">
+        <div class="font-bold text-sm" style="color:var(--warning); text-transform:uppercase;">Weekly Project Quota</div>
+        <input type="number" id="quota-input" value="7" min="1" max="50" style="width:70px; padding:4px 8px; font-weight:bold; font-size:14px; text-align:center;">
+        <div class="text-xs text-muted flex-1">The engine will auto-schedule up to this many projects per week limit.</div>
+      </div>
+    </div>
+
+    <div class="card mb-4">
+      <div class="flex items-center justify-between mb-3">
+        <div id="preview-summary" class="font-bold"></div>
+      </div>
+      <div class="table-wrap">
+        <table id="preview-table">
+          <thead><tr><th>#</th><th>Vehicle Make</th><th>Vehicle Model</th><th>Samples</th><th>Test Requirements</th></tr></thead>
+          <tbody id="preview-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="flex justify-between gap-3">
+      <button class="btn btn-secondary" onclick="App.goTo('plan-upload')">← Back to Upload</button>
+      <button class="btn btn-primary" onclick="App.runOptimisation()">Optimise Board →</button>
+    </div>
+  </div>
+
+  <div id="screen-finalise" class="screen">
+    <div class="screen-title mb-4">Optimised Test Schedule</div>
+
+    <div class="two-panel">
+      <div>
+        <div class="card mb-4 project-dropzone" id="active-grid-dropzone" style="padding:var(--space-4)">
+          <div class="section-label">Current Week (Target Schedule)</div>
+          
+          <div class="table-wrap mb-4">
+            <table class="plan-grid-table">
+              <thead>
+                <tr>
+                  <th style="min-width:140px">Project</th>
+                  <th class="plan-cell" data-day="MON">Mon</th><th class="plan-cell" data-day="TUE">Tue</th>
+                  <th class="plan-cell" data-day="WED">Wed</th><th class="plan-cell" data-day="THU">Thu</th>
+                  <th class="plan-cell" data-day="FRI">Fri</th>
+                </tr>
+              </thead>
+              <tbody id="plan-grid-tbody"></tbody>
+            </table>
+          </div>
+
+          <hr class="divider" style="margin: 16px 0;">
+          <div class="section-label">Track Capacity Utilisation</div>
+          <div id="capacity-bars"></div>
+        </div>
+
+        <div class="project-dropzone" id="overflow-list-dropzone">
+          <div class="section-label" style="color:var(--asphalt); margin-bottom:8px;">🕒 Future Scheduled Weeks</div>
+          <div class="text-xs text-muted mb-3">These projects exceeded the current quota and have been automatically grouped into future weeks. Drag a project up into the active grid to force it into the current week.</div>
+          <div id="overflow-list"></div>
+        </div>
+      </div>
+
+      <div class="savings-panel">
+        <div class="card card-sm mb-4">
+          <div class="section-label">Est. Financial Savings</div>
+          <div class="savings-total" id="savings-total-display">₹0</div>
+          
+          <hr class="divider" style="margin: 12px 0;">
+          <div class="chart-container mb-3" style="height:140px"><canvas id="savings-bar-chart"></canvas></div>
+          <hr class="divider" style="margin: 12px 0;">
+          
+          <div id="savings-detail" style="font-size:11px"></div>
+          <hr class="divider" style="margin: 12px 0;">
+          
+          <div class="section-label">Booking Efficiency</div>
+          <div id="booking-reduction" class="font-bold text-xs" style="color:var(--success)"></div>
+        </div>
+
+        <button class="btn btn-secondary w-full mb-3" onclick="App.goTo('import-preview')">← Adjust Inputs</button>
+        <button class="btn btn-primary btn-lg w-full" style="justify-content:center" onclick="App.approveAndDownload()">Generate PDF & Excel</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="screen-download" class="screen">
+    <div class="screen-title">Outputs Generated Successfully</div>
+    <div class="screen-lead">All documents have been formatted. Please save them to SharePoint.</div>
+
+    <div class="card mb-4" style="max-width:600px">
+      <div class="download-item">
+        <div class="dl-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M8 12l2.5 3L16 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></div>
+        <div class="flex-1"><div class="font-bold text-sm" id="dl-excel-name">optimised-plan.xlsx</div><div style="font-size:11px" class="text-muted">Master Schedule Data</div></div>
+        <button class="btn btn-track btn-sm" onclick="App.reDownloadExcel()">Download</button>
+      </div>
+
+      <div class="download-item">
+        <div class="dl-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M8 8h8M8 12h6M8 16h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></div>
+        <div class="flex-1"><div class="font-bold text-sm" id="dl-pdf-name">optimised-plan.pdf</div><div style="font-size:11px" class="text-muted">Gantt Visual PDF</div></div>
+        <button class="btn btn-track btn-sm" onclick="App.reDownloadPdf()">Download</button>
+      </div>
+      
+      <div class="download-item">
+        <div class="dl-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M9 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V9l-6-6z" stroke="currentColor" stroke-width="1.5"/><path d="M9 3v6h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></div>
+        <div class="flex-1"><div class="font-bold text-sm" id="dl-json-name">planning.json</div><div style="font-size:11px" class="text-muted">System State File</div></div>
+        <button class="btn btn-track btn-sm" onclick="App.reDownloadJson()">Download</button>
+      </div>
+      
+      <button class="btn btn-ghost w-full mt-4" onclick="App.startFresh()">Start Over</button>
+    </div>
+  </div>
+
+</main>
+
+<script>
+// ── Core Settings & References ────────────────────────────────
+const REF = {
+  tracks: {
+    T1: { name: 'High Speed Track', rate: 25000, minBilling: 2 },
+    T2: { name: 'Dynamic Platform', rate: 20000, minBilling: 2 },
+    T3: { name: 'Straight Braking', rate: 21000, minBilling: 2 },
+    T4: { name: 'Test Hill Track', rate: 8000, minBilling: 1 },
+    T5: { name: 'Acc. Fatigue', rate: 14000, minBilling: 1 },
+    T6: { name: 'Gravel/Chip', rate: 7500, minBilling: 1 },
+    T7: { name: 'Handling 4W', rate: 15000, minBilling: 1 },
+    T8: { name: 'Comfort Track', rate: 10500, minBilling: 1 },
+    T13:{ name: 'External Noise', rate: 14000, minBilling: 1 },
+  },
+  testDurations: { ICN: 25, RNH_RIDE: 20, RNH_HANDLING: 20, BRAKING: 60, CHIPPING: 15, PBN: 45, SPECIAL: 0 },
+  trackMatrix: {
+    ICN: { MSIL_MAHINDRA: ['T8'], VW_SKODA: ['T8'], ALL_OTHER: ['T8'] },
+    PBN: { MSIL_MAHINDRA: ['T13'], VW_SKODA: ['T13'], ALL_OTHER: ['T13'] },
+    RNH_RIDE: { MSIL_MAHINDRA: ['T8','T5'], VW_SKODA: ['T8'], ALL_OTHER: ['T8'] },
+    RNH_HANDLING: { MSIL_MAHINDRA: ['T1'], VW_SKODA: ['T7'], ALL_OTHER: ['T2'] },
+    BRAKING: { MSIL_MAHINDRA: ['T3'], VW_SKODA: ['T3'], ALL_OTHER: ['T3'] },
+    CHIPPING: { MSIL_MAHINDRA: ['T6'], VW_SKODA: ['T6'], ALL_OTHER: ['T6'] },
+    SPECIAL: { MSIL_MAHINDRA: [], VW_SKODA: [], ALL_OTHER: [] },
+  },
+  substitutableTracks: { T1: true, T2: true },
+  substitutionTarget: 'T7',
+  clientCategoryMap: {
+    'msil': 'MSIL_MAHINDRA', 'maruti': 'MSIL_MAHINDRA', 'mahindra': 'MSIL_MAHINDRA', 'm&m': 'MSIL_MAHINDRA',
+    'vw': 'VW_SKODA', 'skoda': 'VW_SKODA', 'npd': 'ALL_OTHER', 'tata': 'ALL_OTHER', 'hyundai': 'ALL_OTHER'
+  },
+  testTypeAliases: [
+    { patterns: ['icn','nvh','incabin','noise'], type: 'ICN' },
+    { patterns: ['pbn','pass by noise'], type: 'PBN' },
+    { patterns: ['rnh-ride','ride only'], type: 'RNH_RIDE' },
+    { patterns: ['rnh-handling','handling only'], type: 'RNH_HANDLING' },
+    { patterns: ['r&h','r-h','rh','rnh','ride and handling'], type: 'BOTH_RNH' },
+    { patterns: ['braking','brk','dry & wet'], type: 'BRAKING' },
+    { patterns: ['chipping','chip'], type: 'CHIPPING' },
+  ],
+  days: ['MON','TUE','WED','THU','FRI'],
+  DAILY_CAP_MINUTES: 600,
+  TEST_SEQUENCE: { ICN: 1, PBN: 1, RNH_RIDE: 2, RNH_HANDLING: 2, BRAKING: 3, CHIPPING: 4, SPECIAL: 4 }
+};
+
+let CONFIG = JSON.parse(JSON.stringify(REF));
+
+const State = {
+  currentScreen: 'welcome',
+  lastWeekPlan: null, lastWeekDate: null,
+  completionStatus: {}, statusJsonBlob: null, statusFilename: null,
+  parsedProjects: [], allProjects: [], schedule: [], futureWeeks: [], carryoverItems: [],
+  manualInclusions: new Set(), manualDeferrals: new Set(),
+  clubGroups: [], savings: { s1a: 0, s1b: 0, s2: 0, total: 0 },
+  bookingsBefore: 0, bookingsAfter: 0, baselineTrackUsage: {},
+  excelBlob: null, pdfBlob: null, planningJsonBlob: null, planningJsonFilename: null,
+  barChart: null, donutChart: null,
+  _draggedBookingId: null, _draggedProjectId: null
+};
+
+// ── Utils ─────────────────────────────────────────────────────
+function uid() { return Math.random().toString(36).slice(2,10); }
+function fmtINR(n) { return '₹' + Math.round(n).toLocaleString('en-IN'); }
+function today() { const d = new Date(); const pad = n => String(n).padStart(2,'0'); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+function fmtTime() { const d = new Date(); const pad = n => String(n).padStart(2,'0'); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`; }
+function minsToHours(m) { return (m/60).toFixed(1); }
+function ceilHours(m) { return Math.ceil(m/60); }
+function setLoading(msg) { document.getElementById('loading-text').textContent = msg || 'Processing…'; document.getElementById('loading-overlay').classList.add('show'); }
+function clearLoading() { document.getElementById('loading-overlay').classList.remove('show'); }
+function triggerDownload(blob, filename) { const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(url); document.body.removeChild(a); }, 1000); }
+
+// ── Routing & Steps ───────────────────────────────────────────
+const STEPS = ['Upload JSON', 'Mark Status', 'Upload Excel', 'Set Quota', 'Optimise Board', 'Download Outputs'];
+const SCREEN_STEP_MAP = {
+  'welcome': -1,
+  'upload-json': 0,
+  'completion-review': 1,
+  'status-confirm': 1,
+  'plan-upload': 2,
+  'import-preview': 3,
+  'finalise': 4,
+  'download': 5
+};
+
+function renderStepIndicator(screenName) {
+  const current = SCREEN_STEP_MAP[screenName] ?? -1;
+  const el = document.getElementById('step-indicator');
+  if (current < 0) { el.innerHTML = ''; return; }
+  let html = '';
+  STEPS.forEach((s, i) => {
+    if (i > 0) html += `<div class="step-line ${i <= current ? 'done' : ''}"></div>`;
+    const cls = i < current ? 'done' : i === current ? 'active' : '';
+    html += `<div class="step-wrapper ${cls}"><div class="step-dot">${i < current ? '✓' : i+1}</div><div class="step-label">${s}</div></div>`;
+  });
+  el.innerHTML = html;
+}
+
+const App = {};
+App.goTo = function(screenName) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + screenName).classList.add('active');
+  State.currentScreen = screenName;
+  renderStepIndicator(screenName);
+  window.scrollTo(0, 0);
+};
+
+App.startEstablished = function() { App.goTo('upload-json'); };
+App.startFresh = function() {
+  State.carryoverItems = [];
+  State.manualInclusions.clear();
+  State.manualDeferrals.clear();
+  App.goTo('plan-upload'); 
+};
+
+// ── Status & JSON Tracking Logic ──────────────────────────────
+App.onJsonUpload = function(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      State.lastWeekPlan = data;
+      State.lastWeekDate = data.sessionDate || data.date || 'Unknown date';
+      const el = document.getElementById('json-upload-result');
+      el.style.display = 'block';
+      el.innerHTML = `<div class="alert alert-info"><div class="alert-icon">📄</div><div><strong>File loaded:</strong> ${file.name}<br><span style="color:var(--muted)">This planning file is from <strong>${State.lastWeekDate}</strong>. Is this correct?</span></div></div><div class="flex gap-3 mt-4"><button class="btn btn-secondary btn-sm" onclick="document.getElementById('upload-json-input').click()">Re-upload</button><button class="btn btn-primary" onclick="App.confirmJsonDate()">Yes, proceed →</button></div>`;
+    } catch(err) {
+      document.getElementById('json-upload-result').style.display = 'block';
+      document.getElementById('json-upload-result').innerHTML = `<div class="alert alert-error"><div class="alert-icon">✗</div><div>Could not parse JSON file: ${err.message}</div></div>`;
+    }
+  };
+  reader.readAsText(file);
+};
+
+App.confirmJsonDate = function() {
+  buildCompletionReview();
+  App.goTo('completion-review');
+};
+
+function buildCompletionReview() {
+  const plan = State.lastWeekPlan;
+  const projects = plan.projects || [];
+  let rows = [];
+  projects.forEach(proj => {
+    (proj.testRequirements || proj.test_requirements || []).forEach(tr => {
+      rows.push({
+        id: tr.id || uid(),
+        projectName: proj.vehicle_make + ' ' + proj.vehicle_model,
+        vehicleMake: proj.vehicle_make || '',
+        vehicleModel: proj.vehicle_model || '',
+        testType: tr.test_type || '',
+        tracks: tr.tracks || [],
+        scheduledDay: tr.scheduled_day || '—',
+        _proj: proj,
+        _tr: tr,
+      });
+    });
+  });
+  State._completionRows = rows;
+  rows.forEach(r => { State.completionStatus[r.id] = 'PENDING'; });
+  renderCompletionTable();
+}
+
+function renderCompletionTable() {
+  const rows = State._completionRows || [];
+  const tbody = document.getElementById('completion-tbody');
+  tbody.innerHTML = '';
+  rows.forEach((row, i) => {
+    const status = State.completionStatus[row.id] || 'PENDING';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><strong>${row.projectName}</strong></td>
+      <td>${row.vehicleMake} · ${row.vehicleModel}</td>
+      <td><span class="badge badge-muted">${row.testType}</span></td>
+      <td>${(row.tracks||[]).map(t=>`<span class="pill pill-track">${t}</span>`).join(' ')}</td>
+      <td>${row.scheduledDay}</td>
+      <td>
+        <div class="status-toggle">
+          <button class="status-btn ${status==='COMPLETE'?'active-complete':''}" onclick="App.setStatus('${row.id}','COMPLETE',this)">Complete</button>
+          <button class="status-btn ${status==='PENDING'?'active-pending':''}" onclick="App.setStatus('${row.id}','PENDING',this)">Pending</button>
+        </div>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+  updateCompletionCounter();
+}
+
+App.setStatus = function(id, status, btn) {
+  State.completionStatus[id] = status;
+  const row = btn.closest('tr');
+  row.querySelectorAll('.status-btn').forEach(b => { b.classList.remove('active-complete','active-pending'); });
+  btn.classList.add(status === 'COMPLETE' ? 'active-complete' : 'active-pending');
+  updateCompletionCounter();
+};
+
+App.markAll = function(status) {
+  const rows = State._completionRows || [];
+  rows.forEach(r => { State.completionStatus[r.id] = status; });
+  renderCompletionTable();
+};
+
+function updateCompletionCounter() {
+  const rows = State._completionRows || [];
+  const total = rows.length;
+  const done = rows.filter(r => State.completionStatus[r.id] === 'COMPLETE').length;
+  document.getElementById('completion-counter').textContent = `${done} of ${total} marked Complete`;
+  document.getElementById('completion-progress').style.width = total ? (done/total*100)+'%' : '0%';
+}
+
+App.exportStatusJson = function() {
+  const rows = State._completionRows || [];
+  const statusData = {
+    sessionDate: State.lastWeekDate,
+    exportedAt: new Date().toISOString(),
+    items: rows.map(r => ({
+      id: r.id, projectName: r.projectName, vehicleMake: r.vehicleMake, vehicleModel: r.vehicleModel,
+      testType: r.testType, tracks: r.tracks, scheduledDay: r.scheduledDay, status: State.completionStatus[r.id] || 'PENDING',
+      _orig: r._tr, _proj: { ...r._proj, testRequirements: undefined },
+    }))
+  };
+
+  State.carryoverItems = rows
+    .filter(r => State.completionStatus[r.id] === 'PENDING')
+    .map(r => ({ ...r, isCarryover: true, _tr: r._tr, _proj: r._proj }));
+
+  const blob = new Blob([JSON.stringify(statusData, null, 2)], { type: 'application/json' });
+  State.statusJsonBlob = blob;
+  State.statusFilename = `last-week-status-${fmtTime()}.json`;
+  document.getElementById('status-filename').textContent = State.statusFilename;
+  triggerDownload(blob, State.statusFilename);
+  App.goTo('status-confirm');
+};
+
+App.reDownloadStatus = function() { if (State.statusJsonBlob) triggerDownload(State.statusJsonBlob, State.statusFilename); };
+App.onStatusConfirm = function(chk) { document.getElementById('btn-proceed-to-excel').disabled = !chk.checked; if (chk.checked) { document.getElementById('status-dl-item').classList.add('confirmed'); } else { document.getElementById('status-dl-item').classList.remove('confirmed'); } };
+
+App.backFromPlanUpload = function() { if (State.lastWeekPlan) { App.goTo('status-confirm'); } else { App.goTo('welcome'); } };
+
+// ── Parsing Logic ─────────────────────────────────────────────
+function normaliseHeader(h) { return String(h).toLowerCase().trim().replace(/\s+/g, ' '); }
+function findColumn(row, ...candidates) {
+  const keys = Object.keys(row).map(k => ({ orig: k, norm: normaliseHeader(k) }));
+  for (const c of candidates) {
+    const lc = c.toLowerCase().trim();
+    const found = keys.find(k => k.norm === lc || k.norm.includes(lc));
+    if (found) return found.orig;
+  }
+  return null;
+}
+
+function parseTestTypes(raw) {
+  if (!raw) return { types: [], unknowns: [] };
+  let cleaned = String(raw).replace(/\([^)]*\)/g, ' ').trim();
+  cleaned = cleaned.replace(/dry\s*&\s*wet\s*braking/gi, 'DRY_WET_BRAKING_PLACEHOLDER').replace(/r\s*&\s*h/gi, 'RH_PLACEHOLDER').replace(/ride\s*&\s*handling/gi, 'RH_PLACEHOLDER');
+  const parts = cleaned.split(/[,]|(?<![A-Z0-9_])&(?![A-Z0-9_])/i).map(p => p.trim()).filter(Boolean);
+  const restored = parts.map(p => p.replace(/RH_PLACEHOLDER/gi, 'R&H').replace(/DRY_WET_BRAKING_PLACEHOLDER/gi, 'dry & wet braking'));
+  const types = [];
+  restored.forEach(part => {
+    const lc = part.toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+    let matched = null;
+    for (const alias of CONFIG.testTypeAliases) { if (alias.patterns.some(p => lc === p || lc.startsWith(p + ' ') || lc.includes(p))) { matched = alias.type; break; } }
+    if (matched === 'BOTH_RNH') { types.push('RNH_RIDE', 'RNH_HANDLING'); } else if (matched) { types.push(matched); }
+  });
+  return { types: [...new Set(types)] };
+}
+
+function parseVariant(raw) {
+  if (!raw && raw !== 0) return { ref: 1, trial: 1, total: 2 };
+  const parts = String(raw).split('+').map(p => parseInt(p.trim())).filter(n => !isNaN(n));
+  if (parts.length === 0) return { ref: 1, trial: 1, total: 2 };
+  if (parts.length === 1) return { ref: 1, trial: parts[0]-1 > 0 ? parts[0]-1 : 1, total: parts[0] || 2 };
+  return { ref: parts[0], trial: parts.slice(1).reduce((a,b) => a+b, 0), total: parts.reduce((a,b) => a+b, 0) };
+}
+
+function getClientCategory(make) {
+  const lc = (make || '').toLowerCase().trim();
+  return CONFIG.clientCategoryMap[lc] || 'ALL_OTHER';
+}
+
+function buildTestRequirements(proj) {
+  const trs = [];
+  (proj._parsedTestTypes || []).forEach(tt => {
+    if (tt === 'SPECIAL') {
+      trs.push({ id: `tr-${uid()}`, project_id: proj.id, test_type: 'SPECIAL', tracks: [], original_tracks: [], substituted: false, substitution_from: null, duration_minutes: 60, scheduled_day: null, is_carryover: proj.is_carryover, overflow_to_next_week: false, force_defer: false });
+      return;
+    }
+    const matrix = CONFIG.trackMatrix[tt]; if (!matrix) return;
+    const tracks = [...(matrix[proj.client_category] || ['T8'])]; const origTracks = [...tracks];
+    let substituted = false; let substitutionFrom = null;
+    const subIdx = tracks.findIndex(t => CONFIG.substitutableTracks[t]);
+    if (subIdx !== -1) { const origTrack = tracks[subIdx]; substituted = true; substitutionFrom = origTrack; tracks[subIdx] = CONFIG.substitutionTarget; }
+    const durationPerSet = CONFIG.testDurations[tt] || 30; const durationMinutes = proj.total_sets * durationPerSet;
+    if (tt === 'RNH_RIDE' && tracks.length > 1) {
+      tracks.forEach(track => { trs.push({ id: `tr-${uid()}`, project_id: proj.id, test_type: tt, tracks: [track], original_tracks: [track], substituted: false, substitution_from: null, duration_minutes: durationMinutes, scheduled_day: null, is_carryover: proj.is_carryover, overflow_to_next_week: false, force_defer: false }); });
+    } else {
+      trs.push({ id: `tr-${uid()}`, project_id: proj.id, test_type: tt, tracks: tracks, original_tracks: origTracks, substituted, substitution_from: substitutionFrom, duration_minutes: durationMinutes, scheduled_day: null, is_carryover: proj.is_carryover, overflow_to_next_week: false, force_defer: false });
+    }
+  });
+  return trs;
+}
+
+App.onExcelUpload = function(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  setLoading('Parsing Excel file…');
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const wb = XLSX.read(e.target.result, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rawRows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+      const projects = [];
+      
+      rawRows.forEach((row, i) => {
+        const make = String(row[findColumn(row, 'make', 'vehicle make')] || '').trim();
+        const model = String(row[findColumn(row, 'model', 'vehicle model')] || '').trim();
+        if (!make && !model) return;
+
+        const variantStr = String(row[findColumn(row, 'total variant', 'variant')] || '1+1').trim();
+        const testsStr = String(row[findColumn(row, 'testing', 'tests')] || 'R&H').trim();
+        const variant = parseVariant(variantStr);
+        const parsed = parseTestTypes(testsStr);
+
+        const proj = {
+          id: `proj-${uid()}`,
+          sr_no: i + 1,
+          vehicle_make: make || 'NPD',
+          vehicle_model: model,
+          client_category: getClientCategory(make),
+          variant_ref: variant.ref,
+          variant_trial: variant.trial,
+          total_sets: variant.total,
+          test_types_raw: testsStr,
+          _parsedTestTypes: parsed.types.length ? parsed.types : ['SPECIAL'],
+          force_defer_project: false,
+          is_carryover: false
+        };
+        proj.testRequirements = buildTestRequirements(proj);
+        projects.push(proj);
+      });
+
+      State.parsedProjects = projects;
+      clearLoading();
+      document.getElementById('btn-to-preview').disabled = false;
+      document.getElementById('excel-upload-result').innerHTML = `<div class="alert alert-success">Successfully loaded ${projects.length} new projects.</div>`;
+      document.getElementById('excel-upload-result').style.display = 'block';
+    } catch(err) { clearLoading(); alert(err.message); }
+  };
+  reader.readAsArrayBuffer(file);
+};
+
+// ── Screen: Import Preview ────────────────────────────────────
+function buildCarryoverProjects(carryoverRows) {
+  const projMap = {};
+  carryoverRows.forEach(r => {
+    const projId = r._proj?.id || r.projectName;
+    if (!projMap[projId]) {
+      projMap[projId] = {
+        id: `proj-co-${uid()}`,
+        row_index: 0, sr_no: 'CO',
+        vehicle_make: r.vehicleMake || '', vehicle_model: r.vehicleModel || '',
+        client_category: getClientCategory(r.vehicleMake) || 'ALL_OTHER',
+        variant_ref: r._proj?.variant_ref || 1, variant_trial: r._proj?.variant_trial || 1, total_sets: r._proj?.total_sets || 2,
+        test_types_raw: '', is_carryover: true, force_defer_project: false, source_week_date: State.lastWeekDate,
+        _parsedTestTypes: [], testRequirements: [], remarks: '',
+      };
+    }
+    projMap[projId]._parsedTestTypes.push(r.testType);
+  });
+  Object.values(projMap).forEach(proj => { proj._parsedTestTypes = [...new Set(proj._parsedTestTypes)]; proj.testRequirements = buildTestRequirements(proj); });
+  return Object.values(projMap);
+}
+
+const _origGoTo = App.goTo.bind(App);
+App.goTo = function(name) {
+  _origGoTo(name);
+  if (name === 'import-preview') renderImportPreview();
+};
+
+function renderImportPreview() {
+  const tbody = document.getElementById('preview-tbody');
+  tbody.innerHTML = '';
+  
+  // Merge carryover with new Excel uploads
+  const carryoverProjects = buildCarryoverProjects(State.carryoverItems || []);
+  State.allProjects = [...carryoverProjects, ...State.parsedProjects];
+
+  document.getElementById('preview-summary').textContent = `${State.allProjects.length} Projects Identified`;
+
+  State.allProjects.forEach(proj => {
+    const trPills = proj.testRequirements.map(tr => `<span class="pill ${tr.substituted ? 'pill-sub' : 'pill-orange'}">${tr.test_type} · ${tr.tracks[0]}</span>`).join(' ');
+    const carryBadge = proj.is_carryover ? `<span class="badge badge-carryover">Carryover</span>` : '';
+    
+    const row = document.createElement('tr');
+    if (proj.is_carryover) row.style.background = '#faf7ff';
+    row.innerHTML = `
+      <td><strong>${proj.sr_no}</strong></td>
+      <td>${proj.vehicle_make}</td>
+      <td>${proj.vehicle_model}</td>
+      <td><span class="badge badge-muted">${proj.client_category.replace(/_/g,' ')}</span></td>
+      <td><span class="font-mono font-bold">${proj.variant_ref}+${proj.variant_trial}</span></td>
+      <td>${trPills}</td>
+      <td>${carryBadge}</td>
+    `;
+    tbody.appendChild(row);
+  });
+}
+
+// ── The Engine (With Multi-Week Auto-Routing) ─────────────────
+App.runOptimisation = function(isDragDropRecompute = false) {
+  if (!isDragDropRecompute) setLoading('Automating multi-week load balancing...');
+  
+  setTimeout(() => {
+    try {
+        // 1. Quota Enforcement Logic
+        CONFIG.MAX_PROJECTS_PER_WEEK = Math.max(1, parseInt(document.getElementById('quota-input').value) || 7);
+        
+        let activeCount = 0;
+        // First pass: Force in manual inclusions (user dragged from future to active)
+        State.allProjects.forEach(p => {
+          if (State.manualInclusions.has(p.id)) { p.force_defer_project = false; activeCount++; }
+        });
+
+        // Second pass: Process the rest based on remaining quota
+        State.allProjects.forEach(p => {
+          if (State.manualInclusions.has(p.id)) return; 
+          if (State.manualDeferrals.has(p.id)) { p.force_defer_project = true; return; } 
+
+          if (activeCount < CONFIG.MAX_PROJECTS_PER_WEEK) {
+            p.force_defer_project = false;
+            activeCount++;
+          } else {
+            p.force_defer_project = true; // Auto push to future
+          }
+        });
+
+        // 2. Build Booking Objects for Active Week
+        const bookings = [];
+        const baselineTrackUsage = {};
+        Object.keys(CONFIG.tracks).forEach(t => baselineTrackUsage[t] = 0);
+
+        State.allProjects.forEach(proj => {
+          (proj.testRequirements || []).forEach(tr => {
+            if (!proj.force_defer_project) {
+               (tr.original_tracks || tr.tracks).forEach(t => {
+                   if(t) baselineTrackUsage[t] += tr.duration_minutes; 
+               });
+               bookings.push({
+                 id: `bk-${uid()}`, proj_id: proj.id, vehicle_make: proj.vehicle_make, vehicle_model: proj.vehicle_model, 
+                 track: tr.tracks[0], duration_minutes: tr.duration_minutes, test_type: tr.test_type,
+                 substituted: tr.substituted, substitution_from: tr.substitution_from, seq: CONFIG.TEST_SEQUENCE[tr.test_type] || 5, scheduled_day: null
+               });
+            }
+          });
+        });
+
+        // 3. Scheduling Active Week
+        const trackDayUsage = {};
+        Object.keys(CONFIG.tracks).forEach(t => { trackDayUsage[t] = {}; REF.days.forEach(d => trackDayUsage[t][d] = 0); });
+        const preferredDays = {}; 
+
+        bookings.sort((a,b) => a.seq - b.seq || b.duration_minutes - a.duration_minutes);
+
+        bookings.forEach(bk => {
+          const validDays = REF.days.filter(d => {
+              if(!bk.track) return true; // Safety
+              return (trackDayUsage[bk.track][d] + bk.duration_minutes) <= REF.DAILY_CAP_MINUTES;
+          });
+          const mmk = `${bk.vehicle_make}|${bk.vehicle_model}|${bk.track || 'special'}`;
+          let chosenDay = null;
+
+          if (preferredDays[mmk] && validDays.includes(preferredDays[mmk])) {
+            chosenDay = preferredDays[mmk];
+          } else if (validDays.length > 0) {
+            if(bk.track) chosenDay = validDays.sort((d1, d2) => trackDayUsage[bk.track][d1] - trackDayUsage[bk.track][d2])[0];
+            else chosenDay = validDays[0];
+            preferredDays[mmk] = chosenDay;
+          }
+
+          if (chosenDay) {
+            bk.scheduled_day = chosenDay;
+            if(bk.track) trackDayUsage[bk.track][chosenDay] += bk.duration_minutes;
+          } else {
+            let parentProj = State.allProjects.find(p => p.id === bk.proj_id);
+            if(parentProj) { parentProj.force_defer_project = true; bk.scheduled_day = null; }
+          }
+        });
+
+        // Remove bookings that failed to place
+        State.schedule = bookings.filter(b => b.scheduled_day);
+        State.baselineTrackUsage = baselineTrackUsage;
+        State.bookingsBefore = State.schedule.length;
+
+        recalcClubbingSavings(); 
+
+        // 4. Generate Future Simulated Weeks Grids
+        const deferredProjects = State.allProjects.filter(p => p.force_defer_project);
+        State.futureWeeks = [];
+        
+        let remainingProjs = [...deferredProjects];
+        let wNum = 2; // Week +1
+        let safeQuota = Math.max(1, CONFIG.MAX_PROJECTS_PER_WEEK); // Safety check
+        while(remainingProjs.length > 0) {
+           let chunk = remainingProjs.splice(0, safeQuota);
+           let simBookings = [];
+           chunk.forEach((p, i) => {
+              p.testRequirements.forEach(tr => {
+                 simBookings.push({ proj_id: p.id, test_type: tr.test_type, track: tr.tracks[0], scheduled_day: REF.days[i % 5], duration_minutes: tr.duration_minutes });
+              });
+           });
+           State.futureWeeks.push({ weekNum: wNum, projects: chunk, bookings: simBookings });
+           wNum++;
+        }
+
+        clearLoading();
+        renderFinalisation();
+        App.goTo('finalise');
+    } catch(err) {
+        clearLoading();
+        console.error(err);
+        alert("Optimization Engine Error: " + err.message);
+    }
+  }, 50);
+};
+
+// ── Screen: Finalisation UI ───────────────────────────────────
+function renderFinalisation() {
+  // Render Active Grid
+  const tbody = document.getElementById('plan-grid-tbody');
+  tbody.innerHTML = '';
+  const activeProjects = State.allProjects.filter(p => !p.force_defer_project);
+  
+  activeProjects.forEach(proj => {
+    const tr = document.createElement('tr');
+    let cells = '';
+    REF.days.forEach(day => {
+      const dayBks = State.schedule.filter(b => b.proj_id === proj.id && b.scheduled_day === day);
+      let content = dayBks.map(bk => {
+        const cls = bk.is_clubbed ? 'clubbed' : (bk.substituted ? 'substituted' : '');
+        const subStr = bk.substituted ? `<span class="strikethrough">${bk.substitution_from}</span>→` : '';
+        return `<div class="plan-session ${cls}" draggable="true" data-id="${bk.id}">
+          <strong>${bk.test_type}</strong><br>
+          ${subStr}<span class="pill pill-track" style="font-size:9px">${bk.track || 'N/A'}</span>
+          <span style="color:var(--muted);font-size:9px">${minsToHours(bk.duration_minutes)}h</span>
+          ${bk.is_clubbed ? '<span style="font-size:9px;color:var(--stripe)">⊕</span>' : ''}
+        </div>`;
+      }).join('');
+      cells += `<td class="plan-cell" data-day="${day}">${content}</td>`;
+    });
+
+    tr.innerHTML = `
+      <td>
+        <div class="project-dragger" draggable="true" data-pid="${proj.id}">
+          <div class="drag-handle-icon">⋮⋮</div>
+          <div>
+            <strong style="font-size:11px">${proj.vehicle_make}</strong><br>
+            <span style="font-size:10px;color:var(--muted)">${proj.vehicle_model}</span><br>
+            <span style="font-size:9px;color:var(--asphalt);font-weight:700;">[Samples: ${proj.variant_ref}+${proj.variant_trial}]</span>
+          </div>
+        </div>
+      </td>
+      ${cells}
+    `;
+    tbody.appendChild(tr);
+  });
+
+  // Render Future Weeks Grids
+  const overflowList = document.getElementById('overflow-list');
+  overflowList.innerHTML = '';
+  
+  if (State.futureWeeks.length === 0) {
+    overflowList.innerHTML = '<div class="text-sm text-muted">All projects fit in current week.</div>';
+  } else {
+    State.futureWeeks.forEach(fw => {
+       let fwHtml = `<div class="future-week-block">
+          <div style="font-size:11px; font-weight:700; color:var(--asphalt); margin-bottom:8px;">Target: Week +${fw.weekNum - 1}</div>
+          <table class="plan-grid-table" style="width:100%">
+             <tbody>
+       `;
+       fw.projects.forEach(proj => {
+          let fCells = '';
+          REF.days.forEach(day => {
+             const dBs = fw.bookings.filter(b => b.proj_id === proj.id && b.scheduled_day === day);
+             fCells += `<td style="padding:2px; border:1px solid #f0f0f0; width:15%">` + dBs.map(b => `<div style="background:#f1f3f5; padding:2px; font-size:9px; border-radius:3px; margin-bottom:1px; color:var(--muted)">${b.test_type} (${b.track || 'N/A'})</div>`).join('') + `</td>`;
+          });
+          fwHtml += `<tr>
+             <td style="width:25%; padding:4px;">
+               <div class="project-dragger" draggable="true" data-pid="${proj.id}">
+                 <div class="drag-handle-icon">⋮⋮</div>
+                 <div><strong style="font-size:10px">${proj.vehicle_make}</strong> <span style="font-size:10px;color:var(--muted)">${proj.vehicle_model}</span></div>
+               </div>
+             </td>
+             ${fCells}
+          </tr>`;
+       });
+       fwHtml += `</tbody></table></div>`;
+       overflowList.innerHTML += fwHtml;
+    });
+  }
+
+  renderCapacityBars();
+  renderSavings();
+  initProjectAndSessionDragDrop();
+}
+
+function initProjectAndSessionDragDrop() {
+  // 1. Session-Level Drag (Between days)
+  document.querySelectorAll('.plan-session').forEach(el => {
+    el.addEventListener('dragstart', (e) => { e.stopPropagation(); State._draggedBookingId = el.getAttribute('data-id'); State._draggedProjectId = null; el.classList.add('dragging'); });
+    el.addEventListener('dragend', () => el.classList.remove('dragging'));
+  });
+
+  document.querySelectorAll('.plan-cell').forEach(tar => {
+    tar.addEventListener('dragover', (e) => { if(State._draggedBookingId) { e.preventDefault(); tar.classList.add('drag-target'); }});
+    tar.addEventListener('dragleave', () => tar.classList.remove('drag-target'));
+    tar.addEventListener('drop', (e) => {
+      e.preventDefault(); tar.classList.remove('drag-target');
+      if (State._draggedBookingId) {
+        let bk = State.schedule.find(b => b.id === State._draggedBookingId);
+        if (bk) { bk.scheduled_day = tar.getAttribute('data-day'); recalcClubbingSavings(); renderFinalisation(); }
+      }
+    });
+  });
+
+  // 2. Project-Level Drag (Active Grid <-> Future Queue)
+  document.querySelectorAll('.project-dragger').forEach(el => {
+    el.addEventListener('dragstart', (e) => { e.stopPropagation(); State._draggedProjectId = el.getAttribute('data-pid'); State._draggedBookingId = null; el.classList.add('dragging'); });
+    el.addEventListener('dragend', () => el.classList.remove('dragging'));
+  });
+
+  const activeZone = document.getElementById('active-grid-dropzone');
+  activeZone.addEventListener('dragover', (e) => { if(State._draggedProjectId) { e.preventDefault(); activeZone.classList.add('drag-over'); }});
+  activeZone.addEventListener('dragleave', () => activeZone.classList.remove('drag-over'));
+  activeZone.addEventListener('drop', (e) => {
+    e.preventDefault(); activeZone.classList.remove('drag-over');
+    if (State._draggedProjectId) {
+      State.manualInclusions.add(State._draggedProjectId);
+      State.manualDeferrals.delete(State._draggedProjectId);
+      App.runOptimisation(true); 
+    }
+  });
+
+  const overflowZone = document.getElementById('overflow-list-dropzone');
+  overflowZone.addEventListener('dragover', (e) => { if(State._draggedProjectId) { e.preventDefault(); overflowZone.classList.add('drag-over'); }});
+  overflowZone.addEventListener('dragleave', () => overflowZone.classList.remove('drag-over'));
+  overflowZone.addEventListener('drop', (e) => {
+    e.preventDefault(); overflowZone.classList.remove('drag-over');
+    if (State._draggedProjectId) {
+      State.manualDeferrals.add(State._draggedProjectId);
+      State.manualInclusions.delete(State._draggedProjectId);
+      App.runOptimisation(true); 
+    }
+  });
+}
+
+function recalcClubbingSavings() {
+  let trackDayGroups = {};
+  State.schedule.forEach(b => {
+    b.is_clubbed = false; 
+    if (!b.scheduled_day || b.overflow) return;
+    let key = `${b.track || 'special'}|${b.scheduled_day}`;
+    if (!trackDayGroups[key]) trackDayGroups[key] = [];
+    trackDayGroups[key].push(b);
+  });
+
+  let s2_recalc = 0;
+  Object.values(trackDayGroups).forEach(list => {
+    let makeModelGroups = {};
+    list.forEach(bk => {
+       let mmKey = `${bk.vehicle_make}|${bk.vehicle_model}`;
+       if (!makeModelGroups[mmKey]) makeModelGroups[mmKey] = [];
+       makeModelGroups[mmKey].push(bk);
+    });
+    Object.values(makeModelGroups).forEach(group => {
+       let distinctProjs = [...new Set(group.map(b => b.proj_id))];
+       if (distinctProjs.length > 1 && group[0].track) {
+         let trackData = CONFIG.tracks[group[0].track];
+         if(trackData) {
+            s2_recalc += (distinctProjs.length - 1) * trackData.minBilling * trackData.rate;
+            group.forEach(b => b.is_clubbed = true);
+         }
+       }
+    });
+  });
+
+  State.bookingsAfter = State.schedule.filter(b => b.scheduled_day && !b.is_clubbed).length;
+  State.savings.s2 = s2_recalc;
+  State.savings.s1a = State.schedule.filter(b=>b.substituted && b.track).reduce((sum, b) => sum + ((CONFIG.tracks[b.substitution_from].minBilling - CONFIG.tracks[b.track].minBilling) * CONFIG.tracks[b.track].rate), 0);
+  State.savings.s1b = State.schedule.filter(b=>b.substituted && b.track).reduce((sum, b) => sum + ((CONFIG.tracks[b.substitution_from].rate - CONFIG.tracks[b.track].rate) * ceilHours(b.duration_minutes)), 0);
+  State.savings.total = State.savings.s1a + State.savings.s1b + State.savings.s2;
+}
+
+function renderCapacityBars() {
+  const optUsage = {}; Object.keys(CONFIG.tracks).forEach(t => optUsage[t] = 0);
+  (State.schedule||[]).forEach(bk => { if (bk.scheduled_day && bk.track) optUsage[bk.track] += bk.duration_minutes; });
+
+  const el = document.getElementById('capacity-bars'); el.innerHTML = '';
+  const usedTracks = Object.keys(CONFIG.tracks).filter(t => State.baselineTrackUsage[t] > 0 || optUsage[t] > 0);
+
+  usedTracks.forEach(tid => {
+    const bMins = State.baselineTrackUsage[tid] || 0; const oMins = optUsage[tid] || 0; const max = REF.DAILY_CAP_MINUTES * 5;
+    el.innerHTML += `
+      <div class="capacity-row">
+        <div class="capacity-label">${tid}</div>
+        <div class="capacity-bar-wrap">
+          <div class="capacity-bar-fill-baseline" style="width:${Math.min(100, bMins/max*100)}%;"></div>
+          <div class="capacity-bar-fill-opt" style="width:${Math.min(100, oMins/max*100)}%;"></div>
+        </div>
+        <div class="capacity-hours"><span style="text-decoration:line-through;color:var(--muted)">${minsToHours(bMins)}h</span> <strong>${minsToHours(oMins)}h</strong></div>
+      </div>
+    `;
+  });
+}
+
+function renderSavings() {
+  document.getElementById('savings-total-display').textContent = fmtINR(State.savings.total);
+  document.getElementById('savings-detail').innerHTML = `
+    <div class="flex justify-between mb-2"><span class="text-muted">1a · Min billing cut</span><strong>${fmtINR(State.savings.s1a)}</strong></div>
+    <div class="flex justify-between mb-2"><span class="text-muted">1b · Rate reduction</span><strong>${fmtINR(State.savings.s1b)}</strong></div>
+    <div class="flex justify-between"><span class="text-muted">2 · Clubbing saving</span><strong>${fmtINR(State.savings.s2)}</strong></div>
+  `;
+  document.getElementById('booking-reduction').textContent = `${State.bookingsBefore} demands → ${State.bookingsAfter} billable sessions`;
+
+  if (typeof Chart === 'undefined') return;
+  if (State.barChart) State.barChart.destroy();
+  
+  const whiteBgPlugin = {
+    id: 'customCanvasBackgroundColor',
+    beforeDraw: (chart, args, options) => {
+      const {ctx} = chart; ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = options.color || '#ffffff'; ctx.fillRect(0, 0, chart.width, chart.height); ctx.restore();
+    }
+  };
+
+  State.barChart = new Chart(document.getElementById('savings-bar-chart').getContext('2d'), {
+    type: 'bar', data: { labels: ['Min Bill', 'Rate Diff', 'Clubbing'], datasets: [{ data: [State.savings.s1a, State.savings.s1b, State.savings.s2], backgroundColor: ['#0e2a4a','#2c3e56','#e8891a'], borderRadius: 4 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, customCanvasBackgroundColor: { color: 'white' } }, scales: { y: { beginAtZero:true } } },
+    plugins: [whiteBgPlugin]
+  });
+}
+
+// ── App Outputs (PDF Gantt Engine & Excel Data) ────────────────
+App.approveAndDownload = function() {
+  setLoading('Generating PDF Vector Gantt & Excel Data...');
+  setTimeout(() => {
+    State.excelFilenameOut = `optimised-plan-${today()}.xlsx`;
+    State.pdfFilenameOut = `optimised-plan-${today()}.pdf`;
+    State.planningJsonFilename = `planning-${fmtTime()}.json`;
+    
+    document.getElementById('dl-excel-name').textContent = State.excelFilenameOut;
+    document.getElementById('dl-pdf-name').textContent = State.pdfFilenameOut;
+    document.getElementById('dl-json-name').textContent = State.planningJsonFilename;
+
+    // ── Excel Dump ────────────────────────────────────────────────────────
+    const wb = XLSX.utils.book_new();
+    const s1Data = [
+      ['NATRAX Master Schedule Planner'],
+      ['Generated:', today()],
+      [],
+      ['Project ID', 'Make', 'Model', 'Samples', 'MON', 'TUE', 'WED', 'THU', 'FRI']
+    ];
+    State.allProjects.filter(p=>!p.force_defer_project).forEach(proj => {
+      const row = [`Proj-${proj.sr_no}`, proj.vehicle_make, proj.vehicle_model, `${proj.variant_ref}+${proj.variant_trial}`];
+      REF.days.forEach(d => {
+        const bks = State.schedule.filter(b => b.proj_id === proj.id && b.scheduled_day === d && !b.overflow);
+        row.push(bks.map(b => {
+          let prefix = '';
+          if (b.is_clubbed) prefix = '[CLUBBED] ';
+          else if (b.substituted) prefix = '[SUBBED] ';
+          return `${prefix}${b.test_type} (${b.track || 'N/A'})`;
+        }).join('\n') || ''); // use empty string instead of dash for cleaner view in excel
+      });
+      s1Data.push(row);
+    });
+    const ws1 = XLSX.utils.aoa_to_sheet(s1Data);
+    
+    // Set Excel Column Widths
+    ws1['!cols'] = [
+      { wch: 12 }, // Proj ID
+      { wch: 15 }, // Make
+      { wch: 15 }, // Model
+      { wch: 10 }, // Samples
+      { wch: 25 }, // MON
+      { wch: 25 }, // TUE
+      { wch: 25 }, // WED
+      { wch: 25 }, // THU
+      { wch: 25 }  // FRI
+    ];
+    XLSX.utils.book_append_sheet(wb, ws1, 'Current Week');
+    State.excelBlob = new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+
+    // ── PDF Gantt Chart Engine ────────────────────────────────────────────
+    const { jsPDF } = window.jspdf; 
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    
+    // Header
+    doc.setFillColor(14, 42, 74); doc.rect(0, 0, 297, 22, 'F'); 
+    doc.setTextColor(255, 255, 255); doc.setFontSize(16); doc.setFont('helvetica', 'bold'); 
+    doc.text('NATRAX Master Schedule Planner', 14, 14);
+    doc.setFontSize(9); doc.setFont('helvetica', 'normal'); 
+    doc.text(`Generated: ${today()} | Auto-Optimised Engine`, 220, 14);
+
+    let y = 32;
+    doc.setTextColor(14, 42, 74); doc.setFontSize(14); doc.setFont('helvetica', 'bold'); 
+    doc.text('I. Current Week - Active Gantt Chart', 14, y);
+    y += 8;
+
+    // Legend
+    doc.setFontSize(8); doc.setFont('helvetica', 'normal');
+    doc.setFillColor(52, 152, 219); doc.roundedRect(14, y, 4, 4, 1, 1, 'F'); doc.text('Standard Booking', 20, y+3);
+    doc.setFillColor(46, 204, 113); doc.roundedRect(55, y, 4, 4, 1, 1, 'F'); doc.text('Clubbed (Shared Cost)', 61, y+3);
+    doc.setFillColor(155, 89, 182); doc.roundedRect(105, y, 4, 4, 1, 1, 'F'); doc.text('Substituted (Lower Rate)', 111, y+3);
+    y += 8;
+
+    // Gantt Header
+    const colW = 39; const startX = 75;
+    doc.setFillColor(230, 235, 240); 
+    doc.rect(startX, y, colW*5, 8, 'F'); 
+    doc.setFontSize(9); doc.setTextColor(44, 62, 80); doc.setFont('helvetica', 'bold');
+    
+    // Draw Day Labels and Vertical grid lines
+    doc.setDrawColor(220, 230, 240);
+    doc.setLineWidth(0.5);
+    REF.days.forEach((d, i) => { 
+        doc.text(d, startX + i*colW + (colW/2) - 4, y+5.5); 
+        doc.line(startX + i*colW, y, startX + i*colW, y + 130); // Vertical grid line
+    });
+    doc.line(startX + 5*colW, y, startX + 5*colW, y + 130);
+    y += 8;
+
+    // Gantt Rows
+    const activeProjects = State.allProjects.filter(p => !p.force_defer_project);
+    const rowH = 14;
+    
+    activeProjects.forEach((proj, idx) => {
+       doc.setFillColor(idx % 2 === 0 ? 255 : 249); 
+       doc.rect(14, y, startX + colW*5 - 14, rowH, 'F');
+       
+       // Horizontal grid line
+       doc.setDrawColor(230, 235, 240);
+       doc.line(14, y+rowH, startX + colW*5, y+rowH);
+
+       doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(14, 42, 74);
+       doc.text(`${proj.vehicle_make} ${proj.vehicle_model}`, 16, y+5.5);
+       doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(100);
+       doc.text(`[Samples: ${proj.variant_ref}+${proj.variant_trial}]`, 16, y+10);
+
+       const bks = State.schedule.filter(b => b.proj_id === proj.id && !b.overflow);
+       bks.forEach((bk) => {
+          const dIdx = REF.days.indexOf(bk.scheduled_day);
+          if (dIdx === -1) return;
+
+          const bksOnDay = bks.filter(b => b.scheduled_day === bk.scheduled_day);
+          const bkIndexOnDay = bksOnDay.indexOf(bk);
+          const totalBksOnDay = bksOnDay.length;
+
+          let bgCol = [52, 152, 219]; // Default Blue
+          if (bk.is_clubbed) bgCol = [46, 204, 113]; // Green
+          else if (bk.substituted) bgCol = [155, 89, 182]; // Purple
+
+          doc.setFillColor(...bgCol);
+          const barW = colW * 0.9;
+          const barX = startX + dIdx*colW + (colW*0.05);
+          
+          const padding = 1;
+          const usableH = rowH - 2*padding;
+          const slotH = usableH / totalBksOnDay;
+          const barY = y + padding + (bkIndexOnDay * slotH);
+
+          doc.roundedRect(barX, barY, barW, slotH - 0.5, 1, 1, 'F');
+          doc.setTextColor(255, 255, 255); 
+          doc.setFont('helvetica', 'bold'); 
+          
+          let fontSize = totalBksOnDay > 2 ? 5 : (totalBksOnDay === 2 ? 6 : 7.5);
+          doc.setFontSize(fontSize);
+          
+          let textStr = `${bk.test_type} (${bk.track || 'N/A'})`;
+          let textY = barY + (slotH/2) + (fontSize/3.5); 
+          doc.text(textStr, barX + 2, textY, { maxWidth: barW - 4 });
+       });
+       y += rowH;
+    });
+
+    // ── Chart.js Savings Export into PDF (New Page) ───────────────────────
+    if(State.barChart) {
+      doc.addPage();
+      let cy = 20;
+      doc.setFillColor(14, 42, 74); doc.rect(0, 0, 297, 24, 'F');
+      doc.setTextColor(255, 255, 255); doc.setFontSize(16); doc.setFont('helvetica', 'bold'); 
+      doc.text('NATRAX Master Schedule Planner', 14, 14);
+      doc.setFontSize(9); doc.setFont('helvetica', 'normal'); 
+      doc.text(`Generated: ${today()} | Auto-Optimised Engine`, 220, 14);
+      
+      doc.setTextColor(14, 42, 74); doc.setFontSize(14); doc.setFont('helvetica', 'bold'); 
+      doc.text('II. Financial Optimization Analytics', 14, cy + 15);
+      cy += 25;
+      
+      const barImg = document.getElementById('savings-bar-chart').toDataURL('image/png', 1.0);
+      doc.addImage(barImg, 'PNG', 14, cy, 140, 70);
+      
+      doc.setFontSize(12); doc.setTextColor(44, 62, 80); doc.setFont('helvetica', 'normal');
+      doc.text(`Total Min Billing Saved: ${fmtINR(State.savings.s1a)}`, 165, cy + 20);
+      doc.text(`Total Subbed Rate Difference: ${fmtINR(State.savings.s1b)}`, 165, cy + 30);
+      doc.text(`Total Clubbing Engine Savings: ${fmtINR(State.savings.s2)}`, 165, cy + 40);
+      doc.setFont('helvetica', 'bold'); doc.setTextColor(30, 125, 79); 
+      doc.text(`NET EFFICIENCY GAIN: ${fmtINR(State.savings.total)}`, 165, cy + 55);
+      
+      y = cy + 85; // Move Y down for Future Queue
+    }
+
+    // ── Future Queue rendering ────────────────────────────────────────────
+    if(State.futureWeeks.length > 0) {
+      if(y > 150) { doc.addPage(); y = 20; }
+      doc.setTextColor(107, 122, 148); doc.setFontSize(14); doc.setFont('helvetica', 'bold'); 
+      doc.text('III. Future Queue Pipeline (Scheduled Placeholder blocks)', 14, y);
+      y += 8;
+      State.futureWeeks.forEach(fw => {
+         doc.autoTable({
+           head: [[`Target: Week +${fw.weekNum - 1}`, 'Samples', 'Pending Testing Metrics']],
+           body: fw.projects.map(p => [`${p.vehicle_make} ${p.vehicle_model}`, `${p.variant_ref}+${p.variant_trial}`, p.testRequirements.map(t=>`${t.test_type}(${t.tracks[0]||'N/A'})`).join(', ')]),
+           startY: y, styles: { fontSize: 8 }, headStyles: { fillColor: [107, 122, 148] }
+         });
+         y = doc.lastAutoTable.finalY + 10;
+      });
+    }
+
+    State.pdfBlob = new Blob([doc.output('arraybuffer')], { type: 'application/pdf' });
+
+    // ── Planning JSON ─────────────────────────────────────────────────────
+    const planJson = {
+      sessionDate: today(),
+      timestamp: fmtTime(),
+      projects: State.allProjects.map(proj => ({
+        ...proj,
+        testRequirements: (proj.testRequirements || []).map(tr => {
+          const bk = (State.schedule || []).find(b => b.tr_id === tr.id);
+          return {
+            ...tr,
+            scheduled_day: bk?.scheduled_day || null,
+            overflow_to_next_week: bk?.overflow || proj.force_defer_project || false,
+          };
+        })
+      }))
+    };
+    State.planningJsonBlob = new Blob([JSON.stringify(planJson, null, 2)], { type: 'application/json' });
+
+    triggerDownload(State.excelBlob, State.excelFilenameOut);
+    setTimeout(() => triggerDownload(State.pdfBlob, State.pdfFilenameOut), 800);
+    clearLoading();
+    App.goTo('download');
+  }, 100);
+};
+
+App.reDownloadExcel = function() { triggerDownload(State.excelBlob, State.excelFilenameOut); };
+App.reDownloadPdf = function() { triggerDownload(State.pdfBlob, State.pdfFilenameOut); };
+App.reDownloadJson = function() { triggerDownload(State.planningJsonBlob, State.planningJsonFilename); };
+
+window.addEventListener('DOMContentLoaded', () => { renderStepIndicator('welcome'); checkLibraries(); });
+</script></body></html>

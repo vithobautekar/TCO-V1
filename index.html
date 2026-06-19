@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Testing Cost Optimizer </title>
+<script src="https://unpkg.com/xlsx-js-style@1.2.0/dist/xlsx.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --radius: 0.625rem; --background: #f4f6f9; --foreground: #111b30; --card: #ffffff; --card-foreground: #111b30;
+  --primary: #121c32; --primary-fg: #ffffff; --secondary: #eef0f7; --secondary-fg: #121c32;
+  --muted: #e8ebf2; --muted-fg: #6b7a9e; --accent: #e59049; --accent-fg: #ffffff;
+  --destructive: #d94a3a; --destructive-fg: #fff; --success: #2a9d6b; --success-fg: #fff;
+  --warning: #d4a017; --warning-fg: #3a2800; --border: #dde2ef; --ring: #e59049;
+  --font: 'Segoe UI', Inter, -apple-system, sans-serif; --font-serif: 'Playfair Display', Georgia, Cambria, serif;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; }
+body { font-family: var(--font); background: var(--background); color: var(--foreground); min-height: 100vh; line-height: 1.5; }
+h1 { font-size: 1.5rem; font-weight: 700; } h2 { font-size: 1.75rem; font-weight: 700; line-height: 1.2; }
+h3 { font-size: 1rem; font-weight: 600; } h4 { font-size: 0.875rem; font-weight: 600; }
+p { color: var(--muted-fg); font-size: 0.9rem; }
+code { font-family: monospace; background: var(--muted); padding: 0 4px; border-radius: 4px; font-size: 0.85em; color: var(--foreground); }
+.header { background: var(--primary); color: var(--primary-fg); position: sticky; top: 0; z-index: 50; }
+.header-inner { max-width: 1200px; margin: 0 auto; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; }
+.logo-box { display: flex; align-items: center; gap: 12px; }
+.logo-sq { width: 36px; height: 36px; border-radius: 6px; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; }
+.logo-title { font-size: 1.1rem; font-weight: 700; line-height: 1.1; font-family: var(--font-serif); }
+.nav { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; }
+.nav-dot { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 700; }
+.nav-dot.done { background: var(--success); color: var(--success-fg); } .nav-dot.active { background: var(--accent); color: var(--accent-fg); }
+.nav-dot.future { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.5); }
+.nav-label { color: rgba(255,255,255,0.5); } .nav-label.active { color: #fff; font-weight: 600; } .nav-sep { color: rgba(255,255,255,0.2); margin: 0 2px; }
+main { max-width: 1200px; margin: 0 auto; padding: 48px 24px; }
+footer { border-top: 1px solid var(--border); background: var(--card); padding: 20px 24px; text-align: center; font-size: 0.72rem; color: var(--muted-fg); margin-top: 64px; }
+.hero-kicker { font-size: 0.75rem; font-weight: 700; color: var(--accent); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 16px; }
+.hero-title { font-family: var(--font-serif); font-size: 3.5rem; font-weight: 700; line-height: 1.15; color: var(--primary); margin-bottom: 20px; }
+.hero-subtitle { font-size: 1.05rem; color: var(--muted-fg); max-width: 480px; margin-bottom: 32px; line-height: 1.6; }
+.gantt-card { background: var(--card); border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,0.04); border: 1px solid var(--border); padding: 24px; }
+.gantt-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; border-bottom: 1px solid var(--border); padding-bottom: 16px; }
+.gantt-title { font-size: 0.8rem; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 8px; }
+.gantt-badge { font-size: 0.7rem; border: 1px solid var(--border); padding: 4px 10px; border-radius: 99px; color: var(--muted-fg); }
+.gantt-row { display: flex; align-items: center; margin-bottom: 16px; gap: 16px; }
+.gantt-lbl { width: 30px; font-size: 0.75rem; font-weight: 600; color: var(--primary); text-align: right; }
+.gantt-track { flex: 1; position: relative; height: 10px; background: transparent; border-radius: 5px; }
+.gantt-bar { position: absolute; top: 0; bottom: 0; border-radius: 5px; }
+.gantt-days { display: flex; justify-content: space-between; margin-left: 46px; margin-top: 24px; color: var(--muted-fg); font-size: 0.65rem; text-transform: uppercase; }
+.stat-banner { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 64px; }
+.stat-box { display: flex; align-items: center; gap: 16px; background: var(--card); padding: 24px; border-radius: 12px; border: 1px solid var(--border); box-shadow: 0 4px 15px rgba(0,0,0,0.02); }
+.stat-icon { width: 40px; height: 40px; border-radius: 50%; background: var(--secondary); color: var(--primary); display: grid; place-items: center; font-size: 1.2rem; }
+.stat-val { font-size: 1.75rem; font-weight: 700; color: var(--primary); line-height: 1.1; }
+.stat-lbl { font-size: 0.7rem; font-weight: 700; color: var(--muted-fg); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 4px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); } .card-p { padding: 20px; } .card-p5 { padding: 24px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 18px; border-radius: var(--radius); font-size: 0.875rem; font-weight: 600; cursor: pointer; border: none; transition: opacity .15s, background .15s; font-family: var(--font); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; } .btn-primary { background: var(--primary); color: var(--primary-fg); } .btn-primary:not(:disabled):hover { opacity: 0.9; }
+.btn-accent { background: var(--accent); color: var(--accent-fg); } .btn-accent:hover { opacity: 0.9; }
+.btn-outline { background: transparent; color: var(--foreground); border: 1px solid var(--border); } .btn-outline:not(:disabled):hover { background: var(--muted); }
+.btn-ghost { background: transparent; color: var(--muted-fg); border: none; font-size: 0.8rem; padding: 6px 10px; } .btn-ghost:hover { color: var(--foreground); }
+.btn-sm { padding: 5px 12px; font-size: 0.78rem; } .btn-lg { padding: 12px 24px; font-size: 1rem; }
+.btn-success { background: var(--success); color: var(--success-fg); } .btn-success:not(:disabled):hover { opacity: 0.9; }
+.badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 600; border: 1px solid transparent; }
+.badge-default { background: var(--secondary); color: var(--secondary-fg); border-color: var(--border); }
+.badge-success { background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); border-color: color-mix(in srgb, var(--success) 30%, transparent); }
+.badge-warning { background: color-mix(in srgb, var(--warning) 15%, transparent); color: var(--warning-fg); border-color: color-mix(in srgb, var(--warning) 30%, transparent); }
+.badge-accent { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent-fg); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.badge-destructive { background: color-mix(in srgb, var(--destructive) 12%, transparent); color: var(--destructive); border-color: color-mix(in srgb, var(--destructive) 25%, transparent); }
+input[type=text], input[type=number], select { width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 0.875rem; font-family: var(--font); background: var(--card); color: var(--foreground); }
+input[type=text]:focus, input[type=number]:focus, select:focus { outline: 2px solid var(--ring); outline-offset: 1px; border-color: var(--ring); }
+input[type=range] { width: 100%; accent-color: var(--primary); } input[type=checkbox] { accent-color: var(--primary); width: 16px; height: 16px; cursor: pointer; } label { font-size: 0.875rem; cursor: pointer; }
+.drop-zone { border: 2px dashed var(--border); border-radius: var(--radius); padding: 48px 32px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+.drop-zone:hover, .drop-zone.drag-over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 5%, transparent); } .drop-zone input { display: none; }
+.drop-icon { font-size: 2.5rem; margin-bottom: 12px; } .drop-label { font-weight: 600; margin-bottom: 4px; } .drop-hint { font-size: 0.78rem; color: var(--muted-fg); }
+.tbl-wrap { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: 0.85rem; } thead { background: color-mix(in srgb, var(--muted) 60%, transparent); }
+thead th { padding: 10px 14px; text-align: left; font-size: 0.7rem; text-transform: uppercase; letter-spacing: .05em; font-weight: 700; white-space: nowrap; }
+tbody tr { border-top: 1px solid var(--border); } tbody tr:hover { background: color-mix(in srgb, var(--muted) 40%, transparent); } tbody td { padding: 10px 14px; vertical-align: top; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; } .grid-3 { display: grid; grid-template-columns: 2fr 1fr; gap: 24px; } .grid-3-full { display: grid; grid-template-columns: 1fr 320px; gap: 24px; }
+@media (max-width: 900px) { .grid-2, .grid-3, .grid-3-full { grid-template-columns: 1fr; } }
+.flex { display: flex; } .flex-col { flex-direction: column; } .items-center { align-items: center; } .items-start { align-items: flex-start; } .justify-between { justify-content: space-between; } .justify-end { justify-content: flex-end; }
+.gap-2 { gap: 8px; } .gap-3 { gap: 12px; } .gap-4 { gap: 16px; } .flex-1 { flex: 1; } .flex-wrap { flex-wrap: wrap; }
+.mt-1 { margin-top: 4px; } .mt-2 { margin-top: 8px; } .mt-3 { margin-top: 12px; } .mt-4 { margin-top: 16px; } .mt-6 { margin-top: 24px; } .mt-8 { margin-top: 32px; }
+.mb-2 { margin-bottom: 8px; } .mb-3 { margin-bottom: 12px; } .mb-4 { margin-bottom: 16px; } .mb-6 { margin-bottom: 24px; } .ml-auto { margin-left: auto; }
+.w-full { width: 100%; } .max-w-xl { max-width: 560px; margin-left: auto; margin-right: auto; } .max-w-3xl { max-width: 768px; margin-left: auto; margin-right: auto; }
+.text-xs { font-size: 0.72rem; } .text-sm { font-size: 0.85rem; } .text-lg { font-size: 1.1rem; } .text-2xl { font-size: 1.5rem; } .text-4xl { font-size: 2.25rem; }
+.font-mono { font-family: monospace; } .font-semibold { font-weight: 600; } .font-bold { font-weight: 700; } .text-muted { color: var(--muted-fg); } .text-success { color: var(--success); } .text-destructive { color: var(--destructive); } .text-primary { color: var(--primary); }
+.italic { font-style: italic; } .line-through { text-decoration: line-through; } .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hidden { display: none !important; }
+.screen { display: none; } .screen.active { display: block; }
+.alert { padding: 12px 16px; border-radius: var(--radius); border: 1px solid; font-size: 0.85rem; display: flex; gap: 10px; }
+.alert-warning { background: color-mix(in srgb, var(--warning) 10%, transparent); border-color: color-mix(in srgb, var(--warning) 30%, transparent); color: var(--warning-fg); }
+.alert-success { background: color-mix(in srgb, var(--success) 10%, transparent); border-color: color-mix(in srgb, var(--success) 30%, transparent); color: var(--success); }
+.alert-error { background: color-mix(in srgb, var(--destructive) 8%, transparent); border-color: color-mix(in srgb, var(--destructive) 25%, transparent); color: var(--destructive); }
+.plan-cell { min-width: 110px; } .test-chip { font-size: 0.72rem; border-radius: 6px; padding: 5px 8px; cursor: grab; user-select: none; border: 1px solid; margin-bottom: 4px; transition: opacity .12s; }
+.test-chip:active { cursor: grabbing; opacity: 0.5; } .test-chip.normal { background: var(--muted); border-color: var(--border); }
+.test-chip.clubbed { background: color-mix(in srgb, var(--accent) 12%, transparent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); } .test-chip.dragging { opacity: 0.35; }
+.plan-cell.drag-over { background: color-mix(in srgb, var(--accent) 15%, transparent) !important; outline: 2px solid var(--accent); outline-offset: -2px; }
+#loading { display: none; position: fixed; inset: 0; background: rgba(18,28,50,.8); z-index: 200; align-items: center; justify-content: center; flex-direction: column; gap: 16px; color: #fff; } #loading.show { display: flex; }
+.spinner { width: 40px; height: 40px; border: 3px solid rgba(255,255,255,.25); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
+#toast-container { position: fixed; top: 20px; right: 20px; z-index: 300; display: flex; flex-direction: column; gap: 8px; }
+.toast { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 18px; font-size: 0.85rem; box-shadow: 0 4px 16px rgba(0,0,0,.12); min-width: 240px; max-width: 360px; animation: slide-in .2s ease; }
+.toast.success { border-left: 4px solid var(--success); } .toast.error { border-left: 4px solid var(--destructive); } .toast.info { border-left: 4px solid var(--accent); } @keyframes slide-in { from { transform: translateX(40px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+.savings-hero { background: linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 80%, #000)); color: var(--primary-fg); border-radius: var(--radius); padding: 20px; }
+.savings-number { font-size: 2.5rem; font-weight: 800; line-height: 1; margin: 8px 0; letter-spacing: -1px; }
+.chart-box { height: 180px; margin-top: 12px; position: relative; }
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; } .stat dt { font-size: 0.7rem; color: var(--muted-fg); } .stat dd { font-size: 1.3rem; font-weight: 700; }
+.overflow-section { border-top: 1px solid var(--border); background: color-mix(in srgb, var(--warning) 8%, transparent); padding: 14px 20px; }
+.next-week-section { border-top: 1px solid var(--border); background: color-mix(in srgb, var(--accent) 6%, transparent); padding: 14px 20px; }
+.sticky-col { position: sticky; left: 0; background: var(--card); z-index: 1; }
+.sample-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--border); } .toggle-group { display: flex; align-items: center; gap: 8px; }
+.pool-chip { font-size: 0.75rem; border-radius: 6px; border: 1px solid var(--border); background: color-mix(in srgb, var(--muted) 60%, transparent); padding: 6px 10px; cursor: grab; user-select: none; margin-bottom: 6px; }
+.pool-chip:active { cursor: grabbing; opacity: .5; } .row-drop { border: 2px dashed var(--border); border-radius: 6px; padding: 8px; font-size: 0.72rem; color: var(--muted-fg); font-style: italic; } .row-drop.drag-over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.mode-card { padding: 24px; cursor: pointer; transition: border-color .15s; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); } .mode-card:hover { border-color: var(--accent); }
+.track-ref-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin-top: 12px; }
+.track-ref-item { display: flex; justify-content: space-between; border: 1px solid var(--border); padding: 8px 12px; border-radius: 6px; background: var(--card); font-size: 0.75rem; }
+</style>
+</head>
+<body>
+
+<div id="loading"><div class="spinner"></div><div id="loading-msg">Optimising…</div></div>
+<div id="toast-container"></div>
+
+<header class="header">
+  <div class="header-inner">
+    <div class="logo-box">
+      <div class="logo-sq">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline>
+        </svg>
+      </div>
+      <div><div class="logo-title">Test Cost Optimizer</div></div>
+    </div>
+    <nav class="nav" id="nav-bar"></nav>
+  </div>
+</header>
+
+<main>
+
+<div id="screen-welcome" class="screen active">
+  <div class="grid-2" style="align-items:center; gap: 48px;">
+    <div>
+      <div class="hero-kicker">Automated & Manual Matrix Allocation</div>
+      <h2 class="hero-title">Weekly Test<br>Session Planner</h2>
+      <p class="hero-subtitle">Automate complex track assignments or manually control the board. Group projects for cost savings, and instantly generate production-ready PDF Gantt schedules.</p>
+      <div class="flex gap-3 mt-8 flex-wrap">
+        <button class="btn btn-primary btn-lg" onclick="goTo('upload-planning')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:8px"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+          Start with last week's plan
+        </button>
+        <button class="btn btn-accent btn-lg" onclick="goTo('upload-plan')">First time ? Skip to new plan →</button>
+      </div>
+    </div>
+    
+    <div class="gantt-card">
+      <div class="gantt-header">
+        <div class="gantt-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          WEEKLY PLAN OVERVIEW
+        </div>
+        <div class="gantt-badge">This Week v</div>
+      </div>
+      <div style="padding-bottom: 8px;">
+        <div class="gantt-row"><div class="gantt-lbl">T1</div><div class="gantt-track"><div class="gantt-bar" style="left:5%; width:30%; background:#4d8bf8;"></div></div></div>
+        <div class="gantt-row"><div class="gantt-lbl">T3</div><div class="gantt-track"><div class="gantt-bar" style="left:28%; width:50%; background:#e59c5d;"></div></div></div>
+        <div class="gantt-row"><div class="gantt-lbl">T5</div><div class="gantt-track"><div class="gantt-bar" style="left:5%; width:20%; background:#a05df5;"></div><div class="gantt-bar" style="left:42%; width:53%; background:#a05df5;"></div></div></div>
+        <div class="gantt-row"><div class="gantt-lbl">T13</div><div class="gantt-track"><div class="gantt-bar" style="left:5%; width:30%; background:#71a868;"></div></div></div>
+        <div class="gantt-row"><div class="gantt-lbl">T16</div><div class="gantt-track"><div class="gantt-bar" style="left:28%; width:45%; background:#4d8bf8;"></div></div></div>
+        <div class="gantt-days"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="stat-banner">
+    <div class="stat-box">
+      <div class="stat-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg></div>
+      <div><div class="stat-val">13</div><div class="stat-lbl">Active Test Tracks</div></div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg></div>
+      <div><div class="stat-val">10h</div><div class="stat-lbl">Daily Max Capacity</div></div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line></svg></div>
+      <div><div class="stat-val">Live</div><div class="stat-lbl">Cost Tracking</div></div>
+    </div>
+  </div>
+</div>
+
+<div id="screen-upload-planning" class="screen">
+  <div class="max-w-3xl">
+    <button class="btn btn-ghost" onclick="goTo('welcome')">← Back</button>
+    <h2 class="mt-2">Step 1 — Upload last week's planning file</h2>
+    <div class="mt-6">
+      <div class="drop-zone" id="dz-json" onclick="document.getElementById('fi-json').click()" ondragover="dzOver(event,'dz-json')" ondragleave="dzLeave('dz-json')" ondrop="dzDrop(event,'dz-json',handlePlanningJson)">
+        <input type="file" id="fi-json" accept=".json" onchange="handlePlanningJson(event.target.files[0])">
+        <div class="drop-icon">📄</div><div class="drop-label">Click or drop planning JSON</div><div class="drop-hint">planning-YYYY-MM-DD-HHMM.json</div>
+      </div>
+    </div>
+    <div id="json-confirm" class="hidden mt-4"></div>
+    <div class="mt-6 text-center"><button class="btn btn-ghost" onclick="goTo('upload-plan')">No planning file? Skip to new plan →</button></div>
+  </div>
+</div>
+
+<div id="screen-review-status" class="screen">
+  <div>
+    <button class="btn btn-ghost" onclick="goTo('upload-planning')">← Back</button>
+    <h2 class="mt-2">Step 2 — Mark completion status</h2>
+    <p class="mt-1" id="status-session-label"></p>
+    <div class="mt-3 text-sm"><span id="status-counter" class="font-semibold">0</span> of <span id="status-total">0</span> marked Complete</div>
+    <div id="status-groups" class="mt-4 space-y-4"></div>
+    <div class="card card-p5 mt-6">
+      <div class="flex items-center justify-between flex-wrap gap-4">
+        <div><p class="font-semibold" style="color:var(--foreground)">Export status &amp; continue</p><p class="text-sm mt-1"><span id="pending-count">0</span> pending items will roll forward.</p></div>
+        <div class="flex items-center gap-3 flex-wrap">
+          <button class="btn btn-outline" onclick="exportStatusJson()">⬇ Export status JSON</button>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="chk-status-dl" onchange="document.getElementById('btn-status-continue').disabled=!this.checked"> I have downloaded the file</label>
+          <button id="btn-status-continue" class="btn btn-primary" disabled onclick="goTo('upload-plan')">Continue →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="screen-upload-plan" class="screen">
+  <div class="max-w-3xl">
+    <button class="btn btn-ghost" onclick="uploadPlanBack()">← Back</button>
+    <h2 class="mt-2">Step 3 — Upload this week's Excel plan</h2>
+    <div id="carryover-notice" class="hidden mt-4 alert alert-warning"><span>⚠</span><span id="carryover-notice-text"></span></div>
+    <div class="mt-6">
+      <div class="drop-zone" id="dz-xlsx" onclick="document.getElementById('fi-xlsx').click()" ondragover="dzOver(event,'dz-xlsx')" ondragleave="dzLeave('dz-xlsx')" ondrop="dzDrop(event,'dz-xlsx',handleExcel)">
+        <input type="file" id="fi-xlsx" accept=".xlsx,.xls" onchange="handleExcel(event.target.files[0])">
+        <div class="drop-icon">📊</div><div class="drop-label">Click or drop Excel file</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="screen-preview" class="screen">
+  <div>
+    <button class="btn btn-ghost" onclick="goTo('upload-plan')">← Back</button>
+    <h2 class="mt-2">Import preview</h2>
+    <p class="mt-1" id="preview-summary-line"></p>
+    <div id="preview-errors" class="hidden mt-4 alert alert-error"></div>
+    <div id="preview-warnings" class="hidden mt-4 alert alert-warning"></div>
+    <div class="card mt-6" style="overflow:hidden;padding:0">
+      <div class="tbl-wrap"><table id="preview-table">
+        <thead><tr><th>Project</th><th>Category</th><th>Sets</th><th>Test requirements</th></tr></thead>
+        <tbody id="preview-tbody"></tbody>
+      </table></div>
+    </div>
+    <div id="sample-setup-card" class="card card-p5 mt-6 hidden">
+      <h3>🏎️ Parallel vs Sequential Execution</h3>
+      <p class="text-sm mt-1 mb-4 text-muted">For projects with multiple tests, specify if you have extra sample sets. <strong>Separate Samples</strong> allows tests to run simultaneously on different tracks. <strong>Sequential</strong> runs them back-to-back (often on the same track to save costs).</p>
+      <div id="sample-setup-rows" class="mt-4 space-y-2"></div>
+    </div>
+    <div class="flex justify-end mt-6"><button id="btn-preview-proceed" class="btn btn-primary btn-lg" onclick="proceedFromPreview()">✦ Proceed to optimisation</button></div>
+  </div>
+</div>
+
+<div id="screen-set-cap" class="screen">
+  <div class="max-w-xl">
+    <button class="btn btn-ghost" onclick="goTo('preview')">← Back</button>
+    <h2 class="mt-2">Weekly capacity</h2>
+    <p class="mt-1" id="cap-desc"></p>
+    <div class="card card-p5 mt-6">
+      <div class="flex items-center gap-4">
+        <div class="flex-1"><label class="font-semibold">Projects per week</label></div>
+        <input type="number" id="cap-number" min="1" style="width:80px;text-align:center" oninput="syncCapRange()">
+      </div>
+      <div class="mt-4"><input type="range" id="cap-range" min="1" oninput="syncCapNumber()"><div class="flex justify-between text-xs text-muted mt-1"><span>1</span><span id="cap-range-max"></span></div></div>
+      <div class="mt-4 text-sm" id="cap-label"></div>
+    </div>
+    <div class="flex justify-end mt-6"><button class="btn btn-primary btn-lg" onclick="goTo('mode')">→ Continue</button></div>
+  </div>
+</div>
+
+<div id="screen-mode" class="screen">
+  <div class="max-w-3xl">
+    <button class="btn btn-ghost" onclick="goTo('set-cap')">← Back</button>
+    <h2 class="mt-2" id="mode-title">Choose how to plan</h2>
+    <div class="grid-2 mt-6">
+      <div class="mode-card" onclick="runAutomatic()">
+        <div style="font-size:1.6rem;margin-bottom:12px">✦</div><h3>Automatic scheduling</h3>
+        <button class="btn btn-primary w-full mt-4">Run optimiser →</button>
+      </div>
+      <div class="mode-card" onclick="goTo('manual')">
+        <div style="font-size:1.6rem;margin-bottom:12px">📋</div><h3>Manual scheduling</h3>
+        <button class="btn btn-outline w-full mt-4">Open manual planner →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="screen-finalise" class="screen">
+  <div>
+    <div class="flex items-center justify-between flex-wrap gap-3 mb-6">
+      <div><button class="btn btn-ghost" onclick="goTo('mode')">← Back</button><h2 class="mt-1">Optimised plan</h2></div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <span id="manual-delta-badge" class="hidden badge"></span>
+        <button id="btn-reset-plan" class="hidden btn btn-outline btn-sm" onclick="resetPlan()">↺ Reset</button>
+        <button class="btn btn-success btn-lg" onclick="goTo('download')">✓ Approve &amp; Download</button>
+      </div>
+    </div>
+    <div class="grid-3-full">
+      <div>
+        <div class="card" style="overflow:hidden;padding:0">
+          <div class="tbl-wrap">
+            <table id="plan-table">
+              <thead><tr><th class="sticky-col" style="min-width:140px">Project</th><th class="plan-cell">Mon</th><th class="plan-cell">Tue</th><th class="plan-cell">Wed</th><th class="plan-cell">Thu</th><th class="plan-cell">Fri</th></tr></thead>
+              <tbody id="plan-tbody"></tbody>
+            </table>
+          </div>
+          <div id="overflow-section" class="hidden overflow-section">
+            <div class="font-semibold text-sm" id="overflow-title"></div><div id="overflow-list" class="mt-3 space-y-2"></div>
+          </div>
+          <div id="next-week-section" class="hidden next-week-section">
+            <div class="font-semibold text-sm mb-3" id="next-week-title"></div>
+            <div class="tbl-wrap"><table id="next-week-table"><tbody id="next-week-tbody"></tbody></table></div>
+            <div id="next-week-overflow" class="text-xs text-muted mt-2 hidden"></div>
+          </div>
+        </div>
+        <details class="mt-6"><summary class="text-sm text-muted">Track reference (rates · min billing)</summary><div id="track-ref-grid" class="track-ref-grid"></div></details>
+      </div>
+      <div class="space-y-5">
+        <div class="savings-hero"><div class="text-sm">📈 Total saving</div><div class="savings-number" id="savings-total">₹0</div><div class="text-xs" id="savings-reduction"></div></div>
+        <div class="card card-p5"><h4>Savings by component</h4><div class="chart-box"><canvas id="bar-chart"></canvas></div></div>
+        <div class="card card-p5" id="pie-card"><h4>Breakdown</h4><div class="chart-box"><canvas id="pie-chart"></canvas></div></div>
+        <div class="card card-p5"><h4>Track utilisation cost</h4><div class="text-2xl font-bold mt-1" id="track-cost-total">₹0</div><div class="chart-box"><canvas id="track-chart"></canvas></div><div id="track-cost-list" class="mt-3 space-y-1" style="font-size:.72rem"></div></div>
+        <div class="card card-p5">
+          <h4>Quick stats</h4>
+          <div class="stat-grid">
+            <dl class="stat"><dt>Projects</dt><dd id="stat-projects">0</dd></dl><dl class="stat"><dt>Requirements</dt><dd id="stat-reqs">0</dd></dl>
+            <dl class="stat"><dt>Club groups</dt><dd id="stat-clubs">0</dd></dl><dl class="stat"><dt>Substitutions</dt><dd id="stat-subs">0</dd></dl>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="screen-manual" class="screen">
+  <div>
+    <div class="flex items-center justify-between flex-wrap gap-3 mb-6">
+      <div><button class="btn btn-ghost" onclick="goTo('mode')">← Back</button><h2 class="mt-1">Manual plan</h2></div>
+      <div class="flex items-center gap-3"><span class="badge badge-default" id="manual-placed-badge">0 / 0 tests placed</span><button class="btn btn-success btn-lg" onclick="approveManual()">✓ Approve &amp; Download</button></div>
+    </div>
+    <div class="grid-3-full">
+      <div class="space-y-5">
+        <div class="card" style="overflow:hidden;padding:0">
+          <div style="padding:12px 20px;border-bottom:1px solid var(--border);background:color-mix(in srgb,var(--muted) 40%,transparent)"><h3 class="text-sm" id="manual-grid-title">Weekly grid</h3></div>
+          <div class="tbl-wrap">
+            <table id="manual-table">
+              <thead><tr><th class="sticky-col" style="min-width:150px">Project</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th></tr></thead>
+              <tbody id="manual-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card card-p5" id="manual-pool-card" ondragover="manualPoolDragOver(event)" ondragleave="manualPoolDragLeave()" ondrop="manualPoolDrop(event)">
+          <h3 class="text-sm">Tests to place</h3><div id="manual-pool" class="mt-3"></div>
+        </div>
+      </div>
+      <div class="space-y-5">
+        <div class="card card-p5"><h3 class="text-sm">Project pool (<span id="manual-unassigned-count">0</span>)</h3><div id="manual-project-pool" class="mt-3 space-y-2"></div></div>
+        <div class="card card-p5"><h4>Track utilisation cost</h4><div class="text-2xl font-bold mt-1" id="manual-track-total">₹0</div><div class="chart-box"><canvas id="manual-track-chart"></canvas></div><div id="manual-track-list" class="mt-3 space-y-1" style="font-size:.72rem"></div></div>
+        <div class="savings-hero"><div class="text-xs">✦ Substitution savings</div><div class="savings-number" style="font-size:1.8rem" id="manual-sub-savings">₹0</div><div class="text-xs mt-1">Clubbing: <span id="manual-club-savings">₹0</span></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="screen-download" class="screen">
+  <div class="max-w-3xl">
+    <h2>Download your files</h2>
+    <div class="space-y-3 mt-6">
+      <div class="card card-p5 flex items-center gap-4">
+        <div style="width:48px;height:48px;border-radius:8px;background:color-mix(in srgb,var(--primary) 12%,transparent);display:grid;place-items:center;font-size:1.4rem;flex-shrink:0">📊</div>
+        <div class="flex-1"><div class="font-semibold">Excel plan</div></div>
+        <button class="btn btn-outline" onclick="dlExcel()">⬇ Download</button><label class="flex items-center gap-2 text-sm"><input type="checkbox" id="chk-xlsx" onchange="checkAllDl()"> Got it</label>
+      </div>
+      <div class="card card-p5 flex items-center gap-4">
+        <div style="width:48px;height:48px;border-radius:8px;background:color-mix(in srgb,var(--primary) 12%,transparent);display:grid;place-items:center;font-size:1.4rem;flex-shrink:0">📄</div>
+        <div class="flex-1"><div class="font-semibold">PDF summary</div></div>
+        <button class="btn btn-outline" onclick="dlPdf()">⬇ Download</button><label class="flex items-center gap-2 text-sm"><input type="checkbox" id="chk-pdf" onchange="checkAllDl()"> Got it</label>
+      </div>
+      <div class="card card-p5 flex items-center gap-4">
+        <div style="width:48px;height:48px;border-radius:8px;background:color-mix(in srgb,var(--primary) 12%,transparent);display:grid;place-items:center;font-size:1.4rem;flex-shrink:0">📁</div>
+        <div class="flex-1"><div class="font-semibold">Planning JSON</div></div>
+        <button class="btn btn-outline" onclick="dlJson()">⬇ Download</button><label class="flex items-center gap-2 text-sm"><input type="checkbox" id="chk-json" onchange="checkAllDl()"> Got it</label>
+      </div>
+    </div>
+    <div id="all-done-card" class="card card-p5 mt-6 hidden alert-success">
+      <div class="flex items-center gap-3"><span style="font-size:1.8rem">✓</span><div><p class="font-semibold">Plan approved.</p></div><button class="btn btn-primary ml-auto" onclick="resetAll()">New session</button></div>
+    </div>
+  </div>
+</div>
+
+<div id="screen-admin" class="screen">
+  <div class="max-w-3xl">
+    <button class="btn btn-ghost" onclick="goTo('welcome')">← Back to Planner</button>
+    <h2 class="mt-2">⚙️ Admin Settings: Update Configuration</h2>
+    <p class="mt-1 text-muted">Upload a new JSON configuration file to update track rates, durations, and constraints.</p>
+    
+    <div class="mt-6">
+      <div class="drop-zone" id="dz-config" onclick="document.getElementById('fi-config').click()" ondragover="dzOver(event,'dz-config')" ondragleave="dzLeave('dz-config')" ondrop="dzDrop(event,'dz-config',handleConfigUpload)">
+        <input type="file" id="fi-config" accept=".json" onchange="handleConfigUpload(event.target.files[0])">
+        <div class="drop-icon">⚙️</div><div class="drop-label">Click or drop natrax-config.json</div>
+      </div>
+    </div>
+
+    <div class="card card-p5 mt-6 border-destructive alert-error" style="background: transparent;">
+      <h3 class="text-destructive">Reset to Defaults</h3>
+      <p class="text-sm mt-1 mb-4">Remove the custom configuration and revert to the original hardcoded rates and limits.</p>
+      <button class="btn btn-outline" style="border-color: var(--destructive); color: var(--destructive)" onclick="resetConfig()">Reset System Defaults</button>
+    </div>
+  </div>
+</div>
+
+</main>
+<footer>
+  NATRAX Tyre Test Team · Confidential 
+  · <a href="#" onclick="openAdmin(); return false;" style="color: inherit; text-decoration: none; opacity: 0.5;">Admin</a>
+</footer>
+
+<script>
+// --- Default Configuration ---
+const DEFAULT_CONFIG = {
+  tracks: {
+    T1:{id:'T1',name:'High Speed Track',rate:25000,minBillingHours:2},T2:{id:'T2',name:'Dynamic Platform Track',rate:20000,minBillingHours:2},
+    T3:{id:'T3',name:'Straight Braking Track',rate:21000,minBillingHours:2},T4:{id:'T4',name:'Test Hill Track',rate:8000,minBillingHours:1},
+    T5:{id:'T5',name:'Accelerated Fatigue Track',rate:14000,minBillingHours:1},T6:{id:'T6',name:'Gravel + Cut & Chip Track',rate:7500,minBillingHours:1},
+    T7:{id:'T7',name:'Handling Track 4W',rate:15000,minBillingHours:1},T8:{id:'T8',name:'Comfort Track',rate:10500,minBillingHours:1},
+    T9:{id:'T9',name:'Handling Track 2W',rate:5000,minBillingHours:1},T10:{id:'T10',name:'Sustainability Track',rate:6000,minBillingHours:1},
+    T11:{id:'T11',name:'Wet Skid Pad Track',rate:15000,minBillingHours:1},T12:{id:'T12',name:'Suspension & Traction Track',rate:6000,minBillingHours:1},
+    T13:{id:'T13',name:'External Noise Track',rate:14000,minBillingHours:1}
+  },
+  testingDurations: { ICN:25, RNH_RIDE:20, RNH_HANDLING:20, BRAKING:60, PBN:45, CHIPPING:15, SPECIAL:30 },
+  operationalConstraints: { changeoverMinutes:10, dailyTrackCapacityMinutes:420, icnDailyCapacity:4, pbnDailyCountCapacity:3, pbnDailySampleCapacity:7, rnhEngineers:{MSIL:1,MAHINDRA:2,OTHER:1} }
+};
+
+// --- Load Dynamic Configuration ---
+let AppConfig = DEFAULT_CONFIG;
+try {
+  const savedConfig = localStorage.getItem('natrax_custom_config');
+  if (savedConfig) {
+    AppConfig = JSON.parse(savedConfig);
+    console.log("Loaded custom configuration from local storage.");
+  }
+} catch(e) {
+  console.error("Failed to load custom config, reverting to defaults.", e);
+}
+
+// --- Map Config to Expected Variables ---
+const DAYS = ['MON','TUE','WED','THU','FRI'];
+const DAY_LABEL = {MON:'Mon',TUE:'Tue',WED:'Wed',THU:'Thu',FRI:'Fri'};
+const TEST_TYPE_LABEL = {ICN:'ICN / NVH',RNH_RIDE:'RNH – Ride',RNH_HANDLING:'RNH – Handling',BRAKING:'Braking',PBN:'Pass-by Noise',CHIPPING:'Chipping',SPECIAL:'Special'};
+
+const TRACKS = AppConfig.tracks;
+const MINUTES_PER_SET = AppConfig.testingDurations;
+const CHANGEOVER_MIN = AppConfig.operationalConstraints.changeoverMinutes;
+const DAILY_TRACK_CAP_MIN = AppConfig.operationalConstraints.dailyTrackCapacityMinutes;
+const ICN_DAILY_CAP = AppConfig.operationalConstraints.icnDailyCapacity;
+const PBN_DAILY_COUNT_CAP = AppConfig.operationalConstraints.pbnDailyCountCapacity;
+const PBN_DAILY_SAMPLE_CAP = AppConfig.operationalConstraints.pbnDailySampleCapacity;
+const RNH_ENGINEERS = AppConfig.operationalConstraints.rnhEngineers;
+
+// Admin Configuration Logic
+// Admin Configuration Logic (Obfuscated)
+const _0x4f2a = [297, 303, 291, 348, 135, 291, 300, 327, 315, 330, 135, 150, 144, 150, 162];
+
+function openAdmin() {
+  const p = prompt("Enter Admin Password:");
+  if (!p) return;
+  
+  // Validates the math against the obfuscated array to keep plaintext hidden
+  const auth = p.length === _0x4f2a.length && p.split('').every((c, i) => c.charCodeAt(0) * 3 === _0x4f2a[i]);
+  
+  if (auth) {
+    goTo('admin');
+  } else {
+    toast("Incorrect password", "error");
+  }
+}
+
+function handleConfigUpload(file) {
+  if (!file) return;
+  file.text().then(text => {
+    try {
+      const data = JSON.parse(text);
+      if (!data.tracks || !data.testingDurations || !data.operationalConstraints) {
+        throw new Error("Invalid configuration file format.");
+      }
+      localStorage.setItem('natrax_custom_config', text);
+      toast("Configuration updated successfully. Reloading...", "success");
+      setTimeout(() => location.reload(), 1500); 
+    } catch (e) {
+      toast("Error parsing config: " + e.message, "error");
+    }
+  });
+}
+
+function resetConfig() {
+  if (confirm("Are you sure you want to revert to default track rates and durations?")) {
+    localStorage.removeItem('natrax_custom_config');
+    toast("Configuration reset. Reloading...", "info");
+    setTimeout(() => location.reload(), 1500);
+  }
+}
+
+function tracksForTest(test, cat) {
+  switch(test) {
+    case 'ICN': return {tracks:['T8']}; case 'PBN': return {tracks:['T13']};
+    case 'RNH_RIDE': return cat==='MSIL_MAHINDRA' ? {tracks:['T8','T5']} : {tracks:['T8']};
+    case 'RNH_HANDLING': if(cat==='MSIL_MAHINDRA') return {tracks:['T1'],substituteTo:'T7'}; if(cat==='VW_SKODA') return {tracks:['T7']}; return {tracks:['T2'],substituteTo:'T7'};
+    case 'BRAKING': return {tracks:['T3']}; case 'CHIPPING': return {tracks:['T6']}; case 'SPECIAL': return {tracks:['T8']};
+  } return {tracks:['T8']};
+}
+
+function mapVehicleMake(make) {
+  const m = make.trim().toLowerCase(); if(!m) return null;
+  if(['msil','maruti','maruti suzuki','suzuki','mahindra','mm','m&m','m and m'].includes(m)) return 'MSIL_MAHINDRA';
+  if(['vw','volkswagen','skoda'].includes(m)) return 'VW_SKODA';
+  if(['tata','kia','hyundai','renault','reno','ford','honda','toyota','nissan','mg','bmw','mercedes','audi','jeep','npd'].includes(m)) return 'ALL_OTHER';
+  return null;
+}
+
+function parseTestTypes(raw) {
+  let s = raw;
+  const pre = [[/\b(r&h|r-h|r\/h|rnh|rh)\b/gi,'RIDE_AND_HANDLING'],[/\b(ride\s*[&+\-\/]\s*handling)\b/gi,'RIDE_AND_HANDLING'],[/\b(ride\s+and\s+handling)\b/gi,'RIDE_AND_HANDLING'],[/\b(incabin|in-cabin|in\s*cabin)\b/gi,'ICN'],[/\b(nvh)\b/gi,'ICN'],[/\b(pass\s*by\s*noise|pass-by\s*noise|external\s*noise)\b/gi,'PBN'],[/\b(brk)\b/gi,'BRAKING'],[/\b(dry\s*&\s*wet\s*braking|dry\s+and\s+wet\s+braking)\b/gi,'BRAKING']];
+  for(const [p,r] of pre) s = s.replace(p,r);
+  const tokens = s.split(/,|&|\+|\band\b|\s+/i).map(x=>x.trim()).filter(Boolean); const types = new Set(); const unknown = [];
+  const map = {'ride_and_handling':['RNH_RIDE','RNH_HANDLING'],'icn':['ICN'],'in-cabin':['ICN'],'pbn':['PBN'],'ride':['RNH_RIDE'],'rnh_ride':['RNH_RIDE'],'ride_only':['RNH_RIDE'],'handling':['RNH_HANDLING'],'rnh_handling':['RNH_HANDLING'],'handling_only':['RNH_HANDLING'],'braking':['BRAKING'],'brake':['BRAKING'],'brak':['BRAKING'],'chipping':['CHIPPING'],'chip':['CHIPPING'],'special':['SPECIAL'],'objective':['SPECIAL'],'diagnostic':['SPECIAL'],'custom':['SPECIAL']};
+  for(const t of tokens) { const lc = t.toLowerCase(); if(map[lc]) { for(const x of map[lc]) types.add(x); } else unknown.push(t); }
+  return {types:[...types],unknown};
+}
+
+function parseVariant(raw) {
+  const s = String(raw??'').trim(); if(!s) return null;
+  const nums = s.split(/\+/).map(x=>parseInt(x.trim(),10));
+  if(nums.some(n=>isNaN(n)||n<0)) { const n=parseInt(s,10); return isNaN(n)?null:{ref:1,trial:1,total:2}; }
+  if(nums.length===1) return {ref:1,trial:1,total:2};
+  if(nums.length===2) return {ref:nums[0],trial:nums[1],total:nums[0]+nums[1]};
+  const ref=nums[0]; const trial=nums.slice(1).reduce((a,b)=>a+b,0); return {ref,trial,total:ref+trial};
+}
+
+// Parser
+function pick(row,...keys) {
+  const normMap={}; for(const k of Object.keys(row)) normMap[k.toLowerCase().replace(/\s+/g,' ').trim()]=k;
+  for(const key of keys) { const norm=key.toLowerCase().replace(/\s+/g,' ').trim(); if(normMap[norm]!==undefined) { const v=row[normMap[norm]]; return v==null?'':String(v); } } return '';
+}
+
+function parseExcelRows(rows) {
+  const sessionId = Date.now().toString(); const projects=[],errors=[],warnings=[];
+  rows.forEach((row,i)=>{
+    const rowNum=i+2; const make=pick(row,'Vehicle Make','OEM/Plant','OEM','Plant').trim(); const model=pick(row,'Vehicle Model','Variant Name','Model','Project/Purpose','Project').trim();
+    const testingRaw=pick(row,'Testing','Test','Tests').trim(); const variantRaw=pick(row,'Nos. of specs. (Variants)','Variants','Variant','Nos. of specs','Total Variant','Total Variants').trim();
+    const qtyRaw=pick(row,'Qty','Quantity','Sample Qty','Samples').trim(); const samplesSeparate=/\+/.test(qtyRaw)||/\+/.test(variantRaw);
+    if(!make){errors.push({row:rowNum,message:'Vehicle Make is blank'});return;} if(!model){errors.push({row:rowNum,message:'Vehicle Model is blank'});return;} if(!testingRaw){errors.push({row:rowNum,message:'Testing column is blank'});return;}
+    const variant=parseVariant(variantRaw); if(!variant){errors.push({row:rowNum,message:`Variant is blank or unparseable ('${variantRaw}'). Use format like '1+3'.`});return;}
+    const cat=mapVehicleMake(make)??'ALL_OTHER'; if(mapVehicleMake(make)===null) warnings.push({row:rowNum,message:`Vehicle Make '${make}' unrecognised — assigned to All Other OE/NPD.`});
+    const {types,unknown}=parseTestTypes(testingRaw); if(types.length===0){errors.push({row:rowNum,message:`No recognisable test types in '${testingRaw}'.`});return;}
+    if(unknown.length>0) warnings.push({row:rowNum,message:`Unrecognised test tokens skipped: ${unknown.join(', ')}.`});
+    const wkRaw=pick(row,'WK').trim(); const wk=parseInt(wkRaw,10); if(wkRaw&&(isNaN(wk)||wk<1||wk>5)) warnings.push({row:rowNum,message:`WK '${wkRaw}' not in 1–5.`});
+    projects.push({id:`${sessionId}-${i+1}`,rowIndex:i+1,srNo:pick(row,'Sr. No.','Sr No','SrNo','S.no.','S.no'),testLocation:pick(row,'Test Location'),projectType:pick(row,'Project Type','OEM/Plant'),weekNumber:isNaN(wk)?1:wk,vehicleMake:make,vehicleModel:model,clientCategory:cat,variantRef:variant.ref,variantTrial:variant.trial,totalSets:variant.total,testTypesRaw:testingRaw,testTypes:types,remarks:pick(row,'Remarks','Project Remarks'),isCarryover:false,unknownTestTokens:unknown,samplesSeparate});
+  }); return {projects,errors,warnings};
+}
+
+// Optimizer
+function phaseFor(t) { if(t==='ICN'||t==='PBN') return 1; if(t==='RNH_RIDE') return 2; if(t==='RNH_HANDLING') return 3; if(t==='BRAKING') return 4; return 5; }
+function isRnh(t){return t==='RNH_RIDE'||t==='RNH_HANDLING';}
+function rnhCatFor(p){ const m=p.vehicleMake.trim().toLowerCase(); if(['msil','maruti','maruti suzuki','suzuki'].includes(m)) return 'MSIL'; if(['mahindra','mm','m&m','m and m'].includes(m)) return 'MAHINDRA'; return 'OTHER'; }
+function ceilHours(m){return Math.ceil(m/60);}
+
+// ADDED: projectLoad tracking ensures a single vehicle isn't tested for 12 hours in a 7 hour day
+function newDayState(){return {trackLoad:{}, projectLoad:{}, icnCount:0, pbnCount:0, pbnSamples:0, rnh:{MSIL:new Set(),MAHINDRA:new Set(),OTHER:new Set()}};}
+function cloneDayState(s){return {trackLoad:{...s.trackLoad}, projectLoad:{...s.projectLoad}, icnCount:s.icnCount, pbnCount:s.pbnCount, pbnSamples:s.pbnSamples, rnh:{MSIL:new Set(s.rnh.MSIL),MAHINDRA:new Set(s.rnh.MAHINDRA),OTHER:new Set(s.rnh.OTHER)}};}
+
+function canPlace(state,trackId,duration,testType,project,rnhPool){ 
+  if((state.trackLoad[trackId]??0)+duration>DAILY_TRACK_CAP_MIN) return false; 
+  // ADDED: Prevent vehicle from exceeding daily physical limit if doing sequential tests
+  if(!project.samplesSeparate && (state.projectLoad[project.id]??0)+duration > DAILY_TRACK_CAP_MIN) return false;
+  
+  if(testType==='ICN'&&state.icnCount+1>ICN_DAILY_CAP) return false; 
+  if(testType==='PBN'){if(state.pbnCount+1>PBN_DAILY_COUNT_CAP) return false; if(state.pbnSamples+project.totalSets>PBN_DAILY_SAMPLE_CAP) return false;} 
+  if(isRnh(testType)){const cat=rnhCatFor(project); if(!state.rnh[cat].has(project.id)&&state.rnh[cat].size+1>(rnhPool[cat]??1)) return false;} 
+  return true; 
+}
+
+function applyPlace(state,trackId,duration,testType,project){ 
+  state.trackLoad[trackId]=(state.trackLoad[trackId]??0)+duration; 
+  state.projectLoad[project.id]=(state.projectLoad[project.id]??0)+duration; 
+  if(testType==='ICN') state.icnCount++; 
+  if(testType==='PBN'){state.pbnCount++;state.pbnSamples+=project.totalSets;} 
+  if(isRnh(testType)) state.rnh[rnhCatFor(project)].add(project.id); 
+}
+
+function optimise(projects, weeklyCap=7) {
+  const thisWeek=projects.slice(0,weeklyCap); const deferred=projects.slice(weeklyCap); const deferralReasons={};
+  for(const p of deferred) deferralReasons[p.id]=`Weekly cap of ${weeklyCap} projects reached`;
+  const result=optimiseSingleWeek(thisWeek); result.deferralReasons={...(result.deferralReasons??{}),...deferralReasons};
+  if(deferred.length>0) result.nextWeek=optimise(deferred,weeklyCap);
+  return result;
+}
+
+function optimiseSingleWeek(projects) {
+  const rnhPool={...RNH_ENGINEERS}; const hasRnh={MSIL:false,MAHINDRA:false,OTHER:false};
+  for(const p of projects) if(p.testTypes.some(isRnh)) hasRnh[rnhCatFor(p)]=true;
+  if(!hasRnh.MSIL){rnhPool.OTHER+=RNH_ENGINEERS.MSIL;rnhPool.MSIL=0;} if(!hasRnh.MAHINDRA){rnhPool.OTHER+=RNH_ENGINEERS.MAHINDRA;rnhPool.MAHINDRA=0;}
+  const requirements=[],bookings=[]; let reqC=0,bkC=0;
+  for(const p of projects){
+    for(const t of p.testTypes){
+      const {tracks:orig,substituteTo}=tracksForTest(t,p.clientCategory); const finalTracks=substituteTo?[substituteTo]:orig; const substituted=!!substituteTo;
+      const changeover=Math.max(0,p.totalSets-1)*CHANGEOVER_MIN; const dur=p.totalSets*MINUTES_PER_SET[t]+changeover; const reqId=`req-${++reqC}`;
+      requirements.push({id:reqId,projectId:p.id,testType:t,tracks:finalTracks,originalTracks:orig,substituted,durationMinutes:dur});
+      for(const tr of finalTracks){ bookings.push({id:`bk-${++bkC}`,testRequirementId:reqId,projectId:p.id,testType:t,trackId:tr,day:null,durationMinutes:dur,isClubbed:false,clubGroupId:null,billedMinimumHours:TRACKS[tr].minBillingHours,substitutedFrom:substituted?orig[0]:null,overflow:false}); }
+    }
+  }
+  const bookingsBefore=bookings.length; const projectById=new Map(projects.map(p=>[p.id,p]));
+  const dayState={MON:newDayState(),TUE:newDayState(),WED:newDayState(),THU:newDayState(),FRI:newDayState()};
+  const byTrack=new Map(); for(const b of bookings){if(!byTrack.has(b.trackId))byTrack.set(b.trackId,[]);byTrack.get(b.trackId).push(b);}
+  const projPhaseDays=new Map(); const projUsedDays=new Map();
+  for(const p of projects){projPhaseDays.set(p.id,{1:-1,2:-1,3:-1,4:-1,5:-1});projUsedDays.set(p.id,new Set());}
+
+  // UPDATED PHASE LOGIC: Allow Phase 1 (NVH) and Phase 2 (RNH) to happen sequentially on same day if <= 4 sets
+  function earliestDayIdx(p,phase){ 
+    const used=projPhaseDays.get(p.id); let minIdx=0; 
+    const parallelOk=!!p.samplesSeparate; 
+    for(let prev=1;prev<phase;prev++){
+      const u=used[prev];if(u<0)continue;
+      let sameDayOk = parallelOk;
+      if (!sameDayOk && prev === 1 && phase === 2 && p.totalSets <= 4) sameDayOk = true;
+      minIdx=Math.max(minIdx, sameDayOk ? u : u+1);
+    } 
+    return minIdx; 
+  }
+  function latestDayIdx(p,phase){ 
+    const used=projPhaseDays.get(p.id); let maxIdx=DAYS.length-1; 
+    const parallelOk=!!p.samplesSeparate; 
+    for(let next=phase+1;next<=5;next++){
+      const u=used[next];if(u<0)continue;
+      let sameDayOk = parallelOk;
+      if (!sameDayOk && phase === 1 && next === 2 && p.totalSets <= 4) sameDayOk = true;
+      maxIdx=Math.min(maxIdx, sameDayOk ? u : u-1);
+    } 
+    return maxIdx; 
+  }
+
+  function dayLoad(s){ let t=0;for(const v of Object.values(s.trackLoad))t+=v; t+=(s.icnCount+s.pbnCount+s.rnh.MSIL.size+s.rnh.MAHINDRA.size+s.rnh.OTHER.size)*30;return t; }
+  function spanDelta(p,dIdx){ const used=projUsedDays.get(p.id);if(used.size===0)return 0; const cur=[...used];const curSpan=Math.max(...cur)-Math.min(...cur)+1; const nxt=[...cur,dIdx];const newSpan=Math.max(...nxt)-Math.min(...nxt)+1; return Math.max(0,newSpan-curSpan); }
+  function eligibleDays(p,phase){ const lo=earliestDayIdx(p,phase),hi=latestDayIdx(p,phase); const out=[];for(let i=lo;i<=hi;i++)if(i>=0&&i<DAYS.length)out.push({d:DAYS[i],idx:i}); return out.map(x=>({...x,span:spanDelta(p,x.idx),load:dayLoad(dayState[x.d])})).sort((a,b)=>a.span-b.span||a.load-b.load||a.idx-b.idx).map(x=>x.d); }
+
+  for(const phase of [1,2,3,4,5]){
+    const tracksInPhase=[...byTrack.keys()].filter(tid=>byTrack.get(tid).some(b=>phaseFor(b.testType)===phase));
+    tracksInPhase.sort((a,b)=>{ const prio=t=>{ const l=byTrack.get(t).filter(b=>phaseFor(b.testType)===phase); if(l.some(b=>b.testType==='PBN'))return 0; if(l.some(b=>b.testType==='ICN'))return 1; if(l.some(b=>isRnh(b.testType)))return 2; return 3;}; return prio(a)-prio(b); });
+    for(const trackId of tracksInPhase){
+      const list=byTrack.get(trackId).filter(b=>phaseFor(b.testType)===phase); const groups=new Map();
+      for(const b of list){const p=projectById.get(b.projectId);const key=`${p.vehicleMake.toLowerCase()}|${p.vehicleModel.toLowerCase()}`;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(b);}
+      const sortedGroups=[...groups.values()].sort((a,b)=>b.reduce((s,x)=>s+x.durationMinutes,0)-a.reduce((s,x)=>s+x.durationMinutes,0));
+      for(const group of sortedGroups){
+        let placed=false; const firstP=projectById.get(group[0].projectId);
+        for(const d of eligibleDays(firstP,phase)){
+          const sim=cloneDayState(dayState[d]);let allFit=true;
+          for(const b of group){const p=projectById.get(b.projectId);if(!canPlace(sim,b.trackId,b.durationMinutes,b.testType,p,rnhPool)){allFit=false;break;}applyPlace(sim,b.trackId,b.durationMinutes,b.testType,p);}
+          if(allFit){for(const b of group){const p=projectById.get(b.projectId);b.day=d;applyPlace(dayState[d],b.trackId,b.durationMinutes,b.testType,p);const u=projPhaseDays.get(p.id);const di=DAYS.indexOf(d);if(di>u[phase])u[phase]=di;projUsedDays.get(p.id).add(di);}placed=true;break;}
+        }
+        if(placed)continue;
+        const sorted=[...group].sort((a,b)=>b.durationMinutes-a.durationMinutes);
+        for(const b of sorted){
+          const p=projectById.get(b.projectId);let assigned=false;
+          for(const d of eligibleDays(p,phase)){ if(canPlace(dayState[d],b.trackId,b.durationMinutes,b.testType,p,rnhPool)){b.day=d;applyPlace(dayState[d],b.trackId,b.durationMinutes,b.testType,p);const u=projPhaseDays.get(p.id);const di=DAYS.indexOf(d);if(di>u[phase])u[phase]=di;projUsedDays.get(p.id).add(di);assigned=true;break;} }
+          if(!assigned) b.overflow=true;
+        }
+      }
+    }
+  }
+
+  const clubGroups=[];let clubC=0;
+  for(const trackId of [...byTrack.keys()]){
+    for(const d of DAYS){
+      const dayBks=bookings.filter(b=>b.trackId===trackId&&b.day===d&&!b.overflow); if(dayBks.length<2)continue;
+      const groups=new Map(); for(const b of dayBks){const p=projectById.get(b.projectId);const key=`${p.vehicleMake.toLowerCase()}|${p.vehicleModel.toLowerCase()}`;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(b);}
+      for(const [,list] of groups){
+        if(list.length<2)continue; const p=projectById.get(list[0].projectId);const track=TRACKS[trackId];
+        const cgId=`cg-${++clubC}`;const totalDur=list.reduce((s,x)=>s+x.durationMinutes,0);
+        let costIfSeparate = 0;
+        for (const b of list) { costIfSeparate += Math.max(Math.ceil(b.durationMinutes / 60), track.minBillingHours) * track.rate; }
+        const costIfClubbed = Math.max(Math.ceil(totalDur / 60), track.minBillingHours) * track.rate;
+        const saving = costIfSeparate - costIfClubbed;
+        clubGroups.push({id:cgId,trackId,day:d,vehicleMake:p.vehicleMake,vehicleModel:p.vehicleModel,bookingIds:list.map(b=>b.id),totalDurationMinutes:totalDur,minimumBillingHours:track.minBillingHours,savingAmount:saving});
+        for(const b of list){b.isClubbed=true;b.clubGroupId=cgId;}
+      }
+    }
+  }
+
+  let saving1a=0,saving1b=0;
+  const placedReqIds = new Set();
+  for(const b of bookings){
+    if(!b.overflow && b.day!==null){
+      placedReqIds.add(b.testRequirementId);
+    }
+  }
+  for(const r of requirements){
+    if(r.substituted && placedReqIds.has(r.id)){
+      const orig=TRACKS[r.originalTracks[0]];
+      const t7=TRACKS[r.tracks[0]];
+      if(t7 && t7.id==='T7'){
+        saving1a+=(orig.minBillingHours-t7.minBillingHours)*t7.rate;
+        saving1b+=(orig.rate-t7.rate)*ceilHours(r.durationMinutes);
+      }
+    }
+  }
+
+  const saving2=clubGroups.reduce((s,c)=>s+c.savingAmount,0);
+  const billingUnits=new Set();for(const b of bookings){if(b.overflow)continue;billingUnits.add(b.clubGroupId?`cg:${b.clubGroupId}`:`b:${b.id}`);}
+  const bookingsAfter=billingUnits.size; const overflow=bookings.filter(b=>b.overflow);
+  const deferralReasons={};for(const b of overflow)if(!deferralReasons[b.projectId])deferralReasons[b.projectId]='Daily capacity exhausted';
+
+  return {projects,requirements,bookings,clubGroups,saving1a,saving1b,saving2,totalSaving:saving1a+saving1b+saving2,bookingsBefore,bookingsAfter,overflow,deferralReasons};
+}
+
+function recomputeAfterManualMove(prev) {
+  for(const b of prev.bookings){b.isClubbed=false;b.clubGroupId=null;}
+  
+  let newSaving1a = 0; let newSaving1b = 0;
+  const placedReqIds = new Set();
+  for (const b of prev.bookings) { 
+    if (b.day !== null && !b.overflow) { 
+      placedReqIds.add(b.testRequirementId); 
+    } 
+  }
+  
+  for (const req of prev.requirements) {
+    if (req.substituted && placedReqIds.has(req.id)) {
+      const orig = TRACKS[req.originalTracks[0]]; 
+      const t7 = TRACKS[req.tracks[0]];
+      if (t7 && t7.id === 'T7') {
+        newSaving1a += (orig.minBillingHours - t7.minBillingHours) * t7.rate;
+        newSaving1b += (orig.rate - t7.rate) * ceilHours(req.durationMinutes);
+      }
+    }
+  }
+
+  const clubGroups=[];let clubC=0; const projectById=new Map(prev.projects.map(p=>[p.id,p])); const trackIds=[...new Set(prev.bookings.map(b=>b.trackId))];
+  for(const trackId of trackIds){
+    for(const d of DAYS){
+      const dayBks=prev.bookings.filter(b=>b.trackId===trackId&&b.day===d&&!b.overflow); if(dayBks.length<2)continue;
+      const groups=new Map(); for(const b of dayBks){const p=projectById.get(b.projectId);if(!p)continue;const key=`${p.vehicleMake.toLowerCase()}|${p.vehicleModel.toLowerCase()}`;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(b);}
+      for(const [,list] of groups){
+        if(list.length<2)continue; const p=projectById.get(list[0].projectId);const track=TRACKS[trackId];
+        const cgId=`cg-m-${++clubC}`;const totalDur=list.reduce((s,x)=>s+x.durationMinutes,0);
+        let costIfSeparate = 0;
+        for (const b of list) { costIfSeparate += Math.max(Math.ceil(b.durationMinutes / 60), track.minBillingHours) * track.rate; }
+        const costIfClubbed = Math.max(Math.ceil(totalDur / 60), track.minBillingHours) * track.rate;
+        const saving = costIfSeparate - costIfClubbed;
+        clubGroups.push({id:cgId,trackId,day:d,vehicleMake:p.vehicleMake,vehicleModel:p.vehicleModel,bookingIds:list.map(b=>b.id),totalDurationMinutes:totalDur,minimumBillingHours:track.minBillingHours,savingAmount:saving});
+        for(const b of list){b.isClubbed=true;b.clubGroupId=cgId;}
+      }
+    }
+  }
+  const saving2=clubGroups.reduce((s,c)=>s+c.savingAmount,0);
+  const billingUnits=new Set();for(const b of prev.bookings){if(b.overflow)continue;billingUnits.add(b.clubGroupId?`cg:${b.clubGroupId}`:`b:${b.id}`);}
+  
+  return {...prev, saving1a: newSaving1a, saving1b: newSaving1b, clubGroups, saving2, totalSaving: newSaving1a + newSaving1b + saving2, bookingsAfter: billingUnits.size};
+}
+
+function buildEmptyPlan(projects) {
+  const requirements=[],bookings=[];let reqC=0,bkC=0;
+  for(const p of projects){
+    for(const t of p.testTypes){
+      const {tracks:orig,substituteTo}=tracksForTest(t,p.clientCategory); const finalTracks=substituteTo?[substituteTo]:orig;const substituted=!!substituteTo;
+      const changeover=Math.max(0,p.totalSets-1)*CHANGEOVER_MIN;const dur=p.totalSets*MINUTES_PER_SET[t]+changeover; const reqId=`req-${++reqC}`;
+      requirements.push({id:reqId,projectId:p.id,testType:t,tracks:finalTracks,originalTracks:orig,substituted,durationMinutes:dur});
+      for(const tr of finalTracks){bookings.push({id:`bk-${++bkC}`,testRequirementId:reqId,projectId:p.id,testType:t,trackId:tr,day:null,durationMinutes:dur,isClubbed:false,clubGroupId:null,billedMinimumHours:TRACKS[tr].minBillingHours,substitutedFrom:substituted?orig[0]:null,overflow:true});}
+    }
+  }
+  return {projects,requirements,bookings,clubGroups:[],saving1a:0,saving1b:0,saving2:0,totalSaving:0,bookingsBefore:bookings.length,bookingsAfter:0,overflow:[...bookings]};
+}
+
+function computeTrackCosts(result) {
+  const map=new Map(); const seen=new Set(); const placed=result.bookings.filter(b=>!b.overflow&&b.day!==null);
+  for(const b of placed){
+    const key=b.clubGroupId?`cg:${b.clubGroupId}`:`b:${b.id}`; if(seen.has(key))continue; seen.add(key);
+    let mins=b.durationMinutes; if(b.clubGroupId){const cg=result.clubGroups.find(c=>c.id===b.clubGroupId);if(cg)mins=cg.totalDurationMinutes;}
+    const minBill=TRACKS[b.trackId].minBillingHours;const hours=Math.max(Math.ceil(mins/60),minBill);
+    const cur=map.get(b.trackId)??{hours:0,units:0,trackName:TRACKS[b.trackId].name}; cur.hours+=hours;cur.units++;map.set(b.trackId,cur);
+  }
+  const out=[];for(const [trackId,v] of map.entries())out.push({trackId,trackName:v.trackName,billedHours:v.hours,cost:v.hours*TRACKS[trackId].rate,units:v.units});
+  return out.sort((a,b)=>b.cost-a.cost);
+}
+
+// State
+const S = { step: 'welcome', carryover: [], planningFileDate: '', parseResult: null, pendingProjects: [], weeklyCap: 7, result: null, baselineSaving: 0, dragBookingId: null, manualResult: null, manualRowAssign: [], manualDragKind: null, manualDragId: null, barChart: null, pieChart: null, trackChart: null, manualTrackChart: null };
+const fmtINR = n => '₹' + Math.round(n).toLocaleString('en-IN');
+
+// Navigation
+const NAV_STEPS = [ {id:'welcome',label:'Start'}, {id:'upload-planning',label:'Last week'}, {id:'review-status',label:'Status'}, {id:'upload-plan',label:'New plan'}, {id:'preview',label:'Preview'}, {id:'set-cap',label:'Capacity'}, {id:'mode',label:'Mode'}, {id:'finalise',label:'Plan'}, {id:'download',label:'Download'} ];
+const STEP_IDX_MAP = Object.fromEntries(NAV_STEPS.map((s,i)=>[s.id,i]));
+
+function goTo(stepId) { document.querySelectorAll('.screen').forEach(el=>el.classList.remove('active')); const el = document.getElementById('screen-'+stepId); if(el) el.classList.add('active'); S.step = stepId; renderNav(); window.scrollTo(0,0); onEnter(stepId); }
+function renderNav() { const eff = (S.step==='manual'||S.step==='optimising') ? 'finalise' : S.step; const cur = STEP_IDX_MAP[eff]??0; const nav = document.getElementById('nav-bar'); let html = ''; NAV_STEPS.forEach((s,i)=>{ if(i>0) html += `<span class="nav-sep">·</span>`; const cls = i<cur?'done':i===cur?'active':'future'; html += `<div class="nav-dot ${cls}">${i<cur?'✓':i+1}</div><span class="nav-label ${i===cur?'active':''}">${s.label}</span>`; }); nav.innerHTML = html; }
+function onEnter(stepId) { if(stepId==='review-status') renderStatusScreen(); if(stepId==='upload-plan') renderUploadPlanScreen(); if(stepId==='set-cap') renderSetCap(); if(stepId==='mode') renderMode(); if(stepId==='finalise') renderFinalise(); if(stepId==='manual') renderManual(); if(stepId==='download') renderDownload(); }
+
+// Utilities
+function showLoading(msg='Optimising…'){document.getElementById('loading-msg').textContent=msg;document.getElementById('loading').classList.add('show');}
+function hideLoading(){document.getElementById('loading').classList.remove('show');}
+function toast(msg, type='info') { const el=document.createElement('div'); el.className=`toast ${type}`;el.textContent=msg; document.getElementById('toast-container').appendChild(el); setTimeout(()=>el.remove(),3000); }
+function triggerDownload(blob, name) { const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000); }
+function fmtStamp() { const d=new Date();const p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; }
+function fmtDate() { const d=new Date();const p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; }
+function dzOver(e,id){e.preventDefault();document.getElementById(id).classList.add('drag-over');} function dzLeave(id){document.getElementById(id).classList.remove('drag-over');} function dzDrop(e,id,handler){e.preventDefault();document.getElementById(id).classList.remove('drag-over');const f=e.dataTransfer.files?.[0];if(f)handler(f);}
+
+// Screen logic
+function handlePlanningJson(file) {
+  if(!file) return;
+  file.text().then(text=>{
+    try {
+      const data=JSON.parse(text); S.planningFileDate=data.sessionDate||'(unknown)'; const projectMap=new Map((data.projects??[]).map(p=>[p.id,p]));
+      S.carryover=(data.bookings??[]).map(b=>{ const p=projectMap.get(b.projectId); return {id:b.id,projectName:p?`${p.vehicleMake} ${p.vehicleModel}`:'(unknown)',vehicleMake:p?.vehicleMake??'',vehicleModel:p?.vehicleModel??'',testType:TEST_TYPE_LABEL[b.testType]??b.testType,track:b.trackId,day:b.day??'—',status:'PENDING',raw:{project:p,booking:b}}; });
+      const conf=document.getElementById('json-confirm'); conf.classList.remove('hidden');
+      conf.innerHTML=`<div class="card card-p5"><p class="font-semibold">This planning file is from ${S.planningFileDate}.</p><p class="text-sm mt-1">Found ${S.carryover.length} track booking${S.carryover.length===1?'':'s'} from last week. Is this the correct file?</p><div class="flex gap-2 mt-4"><button class="btn btn-primary" onclick="goTo('review-status')">Yes, continue →</button><button class="btn btn-outline" onclick="document.getElementById('json-confirm').classList.add('hidden');document.getElementById('fi-json').value=''">No, re-upload</button></div></div>`;
+    } catch { toast('Could not read planning JSON. Check the file is valid.','error'); }
+  });
+}
+
+function renderStatusScreen() {
+  document.getElementById('status-session-label').textContent=`From session ${S.planningFileDate}. Tap rows to toggle Complete/Pending.`; updateStatusCounters();
+  const grouped=new Map(); for(const i of S.carryover){if(!grouped.has(i.projectName))grouped.set(i.projectName,[]);grouped.get(i.projectName).push(i);}
+  const el=document.getElementById('status-groups'); el.innerHTML='';
+  for(const [name,rows] of grouped){
+    const card=document.createElement('div');card.className='card card-p5';
+    card.innerHTML=`<div class="font-semibold text-sm">${name}</div><div class="mt-2" style="border-top:1px solid var(--border)">`+ rows.map(r=>`<div class="flex items-center justify-between py-2 px-2 cursor-pointer hover:bg-muted rounded" style="border-top:1px solid var(--border)" onclick="toggleCarryoverStatus('${r.id}')"><span class="text-sm">${r.testType}</span><span class="text-sm text-muted">${r.track}</span><span class="text-sm text-muted">${r.day}</span><span class="badge ${r.status==='COMPLETE'?'badge-success':'badge-warning'}" id="status-badge-${r.id}">${r.status}</span></div>`).join('')+'</div>';
+    el.appendChild(card);
+  }
+}
+function toggleCarryoverStatus(id) { const item=S.carryover.find(i=>i.id===id);if(!item)return; item.status=item.status==='COMPLETE'?'PENDING':'COMPLETE'; const badge=document.getElementById(`status-badge-${id}`); if(badge){badge.textContent=item.status;badge.className=`badge ${item.status==='COMPLETE'?'badge-success':'badge-warning'}`;} updateStatusCounters(); }
+function updateStatusCounters() { const total=S.carryover.length; const complete=S.carryover.filter(i=>i.status==='COMPLETE').length; document.getElementById('status-counter').textContent=complete; document.getElementById('status-total').textContent=total; document.getElementById('pending-count').textContent=total-complete; }
+function exportStatusJson() { const data={sessionDate:S.planningFileDate,exportedAt:new Date().toISOString(),items:S.carryover.map(i=>({id:i.id,status:i.status,meta:{projectName:i.projectName,vehicleMake:i.vehicleMake,vehicleModel:i.vehicleModel,testType:i.testType,track:i.track,day:i.day}}))}; const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}); triggerDownload(blob,`last-week-status-${fmtStamp()}.json`); toast('Status file downloaded','success'); }
+
+function uploadPlanBack() { if(S.carryover.length>0) goTo('review-status'); else goTo('welcome'); }
+function renderUploadPlanScreen() { const pending=S.carryover.filter(i=>i.status==='PENDING'); const notice=document.getElementById('carryover-notice'); if(pending.length>0){notice.classList.remove('hidden');document.getElementById('carryover-notice-text').textContent=`${pending.length} carryover item${pending.length===1?'':'s'} from last week will be merged into this week's plan.`;} else notice.classList.add('hidden'); }
+
+async function handleExcel(file) {
+  if(!file)return; if(typeof XLSX==='undefined'){toast('SheetJS not loaded. Check your internet connection.','error');return;}
+  showLoading('Parsing Excel…');
+  try {
+    const buf=await file.arrayBuffer(); const wb=XLSX.read(buf,{type:'array'}); const ws=wb.Sheets[wb.SheetNames[0]]; const rows=XLSX.utils.sheet_to_json(ws,{defval:''});
+    const pr=parseExcelRows(rows); if(pr.projects.length===0&&pr.errors.length===0){hideLoading();toast('No rows parsed. Is this the right Excel?','error');return;}
+    S.parseResult=pr; hideLoading(); goTo('preview');
+  } catch(e){hideLoading();console.error(e);toast('Failed to read Excel file','error');}
+}
+
+function renderPreview() {
+  const pr=S.parseResult; const pending=S.carryover.filter(i=>i.status==='PENDING');
+  const grouped=new Map(); for(const c of pending){const k=`${c.vehicleMake}|${c.vehicleModel}`;if(!grouped.has(k))grouped.set(k,[]);grouped.get(k).push(c);}
+  const labelToType=Object.fromEntries(Object.entries(TEST_TYPE_LABEL).map(([k,v])=>[v,k])); let coi=0;
+  const carryoverProjs=[...grouped.values()].map(list=>{ const first=list[0]; const testTypes=[...new Set(list.map(l=>labelToType[l.testType]??'SPECIAL'))]; return {id:`carry-${++coi}`,rowIndex:coi,srNo:'',testLocation:'',projectType:'',weekNumber:1,vehicleMake:first.vehicleMake||'Unknown',vehicleModel:first.vehicleModel||'Unknown',clientCategory:'ALL_OTHER',variantRef:1,variantTrial:1,totalSets:2,testTypesRaw:'(carryover)',testTypes,remarks:'Carried from previous week',isCarryover:true,unknownTestTokens:[],samplesSeparate:false}; });
+  const merged=[...pr.projects,...carryoverProjs];
+  document.getElementById('preview-summary-line').textContent=`${merged.length} project${merged.length===1?'':'s'} ready (${pr.projects.length} new, ${carryoverProjs.length} carryover).`;
+
+  const errEl=document.getElementById('preview-errors');
+  if(pr.errors.length>0){errEl.classList.remove('hidden');errEl.innerHTML=`<div class="flex items-start gap-2"><span>✗</span><div><strong>${pr.errors.length} blocking error${pr.errors.length===1?'':'s'} — fix your Excel and re-upload</strong><ul class="mt-2 space-y-1">${pr.errors.map(e=>`<li><code>Row ${e.row}:</code> ${e.message}</li>`).join('')}</ul></div></div>`;} else errEl.classList.add('hidden');
+  const warnEl=document.getElementById('preview-warnings');
+  if(pr.warnings.length>0){warnEl.classList.remove('hidden');warnEl.innerHTML=`<div class="flex items-start gap-2"><span>⚠</span><div><strong>${pr.warnings.length} warning${pr.warnings.length===1?'':'s'}</strong><ul class="mt-2 space-y-1">${pr.warnings.map(w=>`<li><code>Row ${w.row}:</code> ${w.message}</li>`).join('')}</ul></div></div>`;} else warnEl.classList.add('hidden');
+
+  const tbody=document.getElementById('preview-tbody');tbody.innerHTML='';
+  merged.forEach(p=>{
+    const tr=document.createElement('tr'); if(p.isCarryover)tr.style.background='color-mix(in srgb, var(--warning) 6%, transparent)';
+    tr.innerHTML=`<td><div class="font-semibold">${p.vehicleMake} ${p.vehicleModel}</div>${p.isCarryover?`<span class="badge badge-warning mt-1">Carryover</span>`:''}</td><td class="text-muted">${p.clientCategory.replace('_',' / ')}</td><td>${p.variantRef}+${p.variantTrial}</td><td>${p.testTypes.map(t=>`<span class="badge badge-default" style="margin:2px">${TEST_TYPE_LABEL[t]??t}</span>`).join('')}</td>`;
+    tbody.appendChild(tr);
+  });
+
+  const sampleState={};merged.forEach(p=>{sampleState[p.id]=p.samplesSeparate;});
+  const relevant=merged.filter(p=>{const h1=p.testTypes.some(t=>t==='ICN'||t==='PBN');const h2=p.testTypes.some(t=>t==='RNH_RIDE'||t==='RNH_HANDLING'||t==='BRAKING');return h1&&h2;});
+  
+  const sampleCard=document.getElementById('sample-setup-card'); 
+  const sampleRows=document.getElementById('sample-setup-rows');
+  if(relevant.length>0){
+    sampleCard.classList.remove('hidden'); 
+    sampleRows.innerHTML='';
+    relevant.forEach(p=>{
+      const row=document.createElement('div');row.className='sample-row';
+      row.innerHTML=`<div><div class="text-sm font-semibold">${p.vehicleMake} ${p.vehicleModel}</div><div class="text-xs text-muted">Variants ${p.variantRef}+${p.variantTrial} · ${p.totalSets} sets</div></div><div class="toggle-group"><span class="text-sm" id="seq-label-${p.id}" style="color:${sampleState[p.id]?'var(--muted-fg)':'var(--foreground)'}">Sequential (Same sets)</span><input type="checkbox" ${sampleState[p.id]?'checked':''} onchange="toggleSampleSep('${p.id}',this.checked)" style="transform:scale(1.3)"><span class="text-sm" id="sep-label-${p.id}" style="color:${sampleState[p.id]?'var(--foreground)':'var(--muted-fg)'}">Separate (Extra sets)</span></div>`;
+      sampleRows.appendChild(row);
+    });
+  } else {
+    sampleCard.classList.add('hidden');
+  }
+  
+  document.getElementById('btn-preview-proceed').disabled=pr.errors.length>0||merged.length===0;
+  S._previewMerged=merged; S._sampleState=sampleState;
+}
+
+function toggleSampleSep(projId, val) { S._sampleState[projId]=val; const sl=document.getElementById(`seq-label-${projId}`);const pl=document.getElementById(`sep-label-${projId}`); if(sl)sl.style.color=val?'var(--muted-fg)':'var(--foreground)'; if(pl)pl.style.color=val?'var(--foreground)':'var(--muted-fg)'; }
+function proceedFromPreview() { const merged=(S._previewMerged||[]).map(p=>({...p,samplesSeparate:!!S._sampleState?.[p.id]})); S.pendingProjects=merged; S.weeklyCap=7; goTo('set-cap'); }
+function renderSetCap() { const n=S.pendingProjects.length; document.getElementById('cap-desc').textContent=`${n} project${n===1?'':'s'} loaded. How many should be scheduled this week?`; const capNum=document.getElementById('cap-number');const capRange=document.getElementById('cap-range'); capNum.max=n;capNum.value=Math.min(S.weeklyCap,n); capRange.max=n;capRange.value=Math.min(S.weeklyCap,n); document.getElementById('cap-range-max').textContent=n; updateCapLabel(); }
+function syncCapRange(){S.weeklyCap=Math.max(1,Math.min(S.pendingProjects.length,parseInt(document.getElementById('cap-number').value)||1));document.getElementById('cap-range').value=S.weeklyCap;updateCapLabel();}
+function syncCapNumber(){S.weeklyCap=parseInt(document.getElementById('cap-range').value);document.getElementById('cap-number').value=S.weeklyCap;updateCapLabel();}
+function updateCapLabel(){const n=S.pendingProjects.length;document.getElementById('cap-label').innerHTML=`<strong>${S.weeklyCap}</strong> scheduled this week · <span class="text-muted">${Math.max(0,n-S.weeklyCap)} deferred</span>`;}
+function renderMode() { document.getElementById('mode-title').textContent=`Choose how to plan ${S.weeklyCap} project${S.weeklyCap===1?'':'s'}`; }
+
+function runAutomatic() { showLoading('Optimising your week…'); setTimeout(()=>{ try{S.result=optimise(S.pendingProjects,S.weeklyCap);S.baselineSaving=S.result.totalSaving;hideLoading();goTo('finalise');} catch(e){hideLoading();console.error(e);toast('Optimisation error: '+e.message,'error');} },50); }
+
+function renderFinalise() {
+  const r=S.result;if(!r)return; renderPlanGrid(r); renderSavingsPanel(r); renderQuickStats(r); renderTrackRef();
+}
+
+function renderPlanGrid(r) {
+  const tbody=document.getElementById('plan-tbody');tbody.innerHTML=''; const projectById=new Map(r.projects.map(p=>[p.id,p]));
+  r.projects.forEach(p=>{
+    const tr=document.createElement('tr'); if(p.isCarryover)tr.style.background='color-mix(in srgb,var(--warning) 5%,transparent)';
+    let cells=`<td class="sticky-col"><div class="font-semibold text-xs">${p.vehicleMake}</div><div class="text-xs text-muted">${p.vehicleModel}</div><div class="text-xs text-muted mt-1">${p.totalSets} sample${p.totalSets===1?'':'s'}</div>${p.isCarryover?`<span class="badge badge-warning mt-1" style="font-size:9px">Carryover</span>`:''}</td>`;
+    DAYS.forEach(d=>{
+      const bks=r.bookings.filter(b=>b.projectId===p.id&&b.day===d&&!b.overflow);
+      cells+=`<td class="plan-cell" data-proj="${p.id}" data-day="${d}" ondragover="planCellDragOver(event,this)" ondragleave="planCellDragLeave(this)" ondrop="planCellDrop(event,this,'${p.id}','${d}')"><div class="space-y-1">${
+        bks.map(b=>`<div class="test-chip ${b.isClubbed?'clubbed':'normal'} ${S.dragBookingId===b.id?'dragging':''}" draggable="true" data-bk="${b.id}" ondragstart="bkDragStart(event,'${b.id}')" ondragend="bkDragEnd()"><div class="font-semibold" style="font-size:10px">${TEST_TYPE_LABEL[b.testType]??b.testType}</div><div style="font-size:9px;color:var(--muted-fg)">${b.substitutedFrom?`<span class="line-through">${b.substitutedFrom}</span> → <strong style="color:var(--accent-fg)">${b.trackId}</strong>`:b.trackId}${b.isClubbed?' ⚭':''}</div><div style="font-size:9px;color:var(--muted-fg)">${b.durationMinutes}m</div></div>`).join('')
+      }</div></td>`;
+    });
+    tr.innerHTML=cells;tbody.appendChild(tr);
+  });
+
+  const ovfSec=document.getElementById('overflow-section'); const ovfList=document.getElementById('overflow-list');
+  if(r.overflow.length>0){
+    ovfSec.classList.remove('hidden'); document.getElementById('overflow-title').textContent=`Bookings that didn't fit this week (${r.overflow.length})`;
+    ovfList.innerHTML=r.overflow.map(o=>{const p=projectById.get(o.projectId);return `<div class="flex flex-wrap items-center gap-2 text-xs card card-p5" style="padding:8px 12px"><span class="font-semibold">${p?.vehicleMake} ${p?.vehicleModel}</span><span class="text-muted">— ${TEST_TYPE_LABEL[o.testType]} (${o.trackId}) · ${o.durationMinutes}m</span><span class="ml-auto flex gap-1">${DAYS.map(d=>`<button class="btn btn-outline btn-sm" onclick="scheduleOverflow('${o.id}','${d}')">${DAY_LABEL[d]}</button>`).join('')}</span></div>`;}).join('');
+  } else ovfSec.classList.add('hidden');
+
+  const nwSec=document.getElementById('next-week-section');
+  if(r.nextWeek){
+    nwSec.classList.remove('hidden'); document.getElementById('next-week-title').textContent=`Week 2 plan — spillover (${r.nextWeek.projects.length} project${r.nextWeek.projects.length===1?'':'s'})`;
+    renderNextWeekTable(r.nextWeek,'next-week-tbody','next-week-overflow');
+  } else nwSec.classList.add('hidden');
+
+  const delta=r.totalSaving-S.baselineSaving; const deltaBadge=document.getElementById('manual-delta-badge'); const resetBtn=document.getElementById('btn-reset-plan');
+  if(Math.abs(delta)>1){ deltaBadge.classList.remove('hidden');resetBtn.classList.remove('hidden'); deltaBadge.className=`badge ${delta>=0?'badge-success':'badge-destructive'}`; deltaBadge.textContent=`Manual change: ${delta>=0?'+':''}${fmtINR(delta)}`; } else {deltaBadge.classList.add('hidden');resetBtn.classList.add('hidden');}
+}
+
+function renderNextWeekTable(r, tbodyId, ovfId) {
+  const tbody=document.getElementById(tbodyId);tbody.innerHTML='';
+  r.projects.forEach(p=>{
+    const tr=document.createElement('tr'); let cells=`<td class="font-semibold">${p.vehicleMake} ${p.vehicleModel}</td>`;
+    DAYS.forEach(d=>{ const bks=r.bookings.filter(b=>b.projectId===p.id&&b.day===d&&!b.overflow); cells+=`<td>${bks.map(b=>`<div style="font-size:10px;color:var(--muted-fg)">${TEST_TYPE_LABEL[b.testType]} · ${b.trackId}</div>`).join('')}</td>`; });
+    tr.innerHTML=cells;tbody.appendChild(tr);
+  });
+  const projectById=new Map(r.projects.map(p=>[p.id,p])); const ovfEl=document.getElementById(ovfId);
+  if(r.overflow.length>0){ovfEl.classList.remove('hidden');ovfEl.textContent='Still pending: '+r.overflow.map(o=>{const p=projectById.get(o.projectId);return `${p?.vehicleMake??''} ${p?.vehicleModel??''} (${TEST_TYPE_LABEL[o.testType]})`;}).join(', ');} else ovfEl?.classList.add('hidden');
+}
+
+function renderSavingsPanel(r) {
+  document.getElementById('savings-total').textContent=fmtINR(r.totalSaving);
+  const red=r.bookingsBefore>0?Math.round((1-r.bookingsAfter/r.bookingsBefore)*100):0; document.getElementById('savings-reduction').textContent=`${r.bookingsBefore} → ${r.bookingsAfter} bookings (${red}% reduction)`;
+  if(typeof Chart==='undefined') return;
+  if(S.barChart){S.barChart.destroy();S.barChart=null;} if(S.pieChart){S.pieChart.destroy();S.pieChart=null;} if(S.trackChart){S.trackChart.destroy();S.trackChart=null;}
+  const barData=[{label:'Saving 1a',value:r.saving1a,color:'#3b5bdb'},{label:'Saving 1b',value:r.saving1b,color:'#3bbfcf'},{label:'Saving 2',value:r.saving2,color:'#2a9d6b'}];
+  S.barChart=new Chart(document.getElementById('bar-chart'),{type:'bar',data:{labels:barData.map(d=>d.label),datasets:[{data:barData.map(d=>d.value),backgroundColor:barData.map(d=>d.color),borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{ticks:{callback:v=>v>=1000?`${(v/1000).toFixed(0)}k`:`${v}`},grid:{color:'rgba(0,0,0,.05)'}}}}});
+  const pieFiltered=barData.filter(d=>d.value>0);
+  if(pieFiltered.length>0){ document.getElementById('pie-card').style.display=''; S.pieChart=new Chart(document.getElementById('pie-chart'),{type:'doughnut',data:{labels:pieFiltered.map(d=>d.label),datasets:[{data:pieFiltered.map(d=>d.value),backgroundColor:pieFiltered.map(d=>d.color)}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{font:{size:10}}}}}}); } else document.getElementById('pie-card').style.display='none';
+  renderTrackCostChart(r, 'track-chart', 'track-cost-list', 'track-cost-total');
+}
+
+function renderTrackCostChart(r, canvasId, listId, totalId) {
+  const rows=computeTrackCosts(r);const total=rows.reduce((s,x)=>s+x.cost,0);const totalHours=rows.reduce((s,x)=>s+x.billedHours,0);
+  if(totalId)document.getElementById(totalId).textContent=`${fmtINR(total)} (${totalHours}h billed)`;
+  const listEl=document.getElementById(listId); if(listEl)listEl.innerHTML=rows.map(r=>`<div class="flex justify-between" style="color:var(--muted-fg)"><span><span class="font-mono font-semibold" style="color:var(--foreground)">${r.trackId}</span> ${r.trackName}</span><span>${r.billedHours}h · <span style="color:var(--foreground)">${fmtINR(r.cost)}</span></span></div>`).join('');
+  const canvas=document.getElementById(canvasId);if(!canvas||typeof Chart==='undefined')return; const existing=Chart.getChart(canvas);if(existing)existing.destroy();
+  if(rows.length===0)return;
+  new Chart(canvas,{type:'bar',data:{labels:rows.map(r=>r.trackId),datasets:[{data:rows.map(r=>r.cost),backgroundColor:'#d4a017',borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>{const r=rows[ctx.dataIndex];return `${fmtINR(r.cost)} (${r.billedHours}h)`;},title:ctx=>rows[ctx[0].dataIndex].trackName}}},scales:{y:{ticks:{callback:v=>`${(v/1000).toFixed(0)}k`},grid:{color:'rgba(0,0,0,.05)'}}}}});
+}
+
+function renderQuickStats(r) { document.getElementById('stat-projects').textContent=r.projects.length; document.getElementById('stat-reqs').textContent=r.requirements.length; document.getElementById('stat-clubs').textContent=r.clubGroups.length; document.getElementById('stat-subs').textContent=r.requirements.filter(x=>x.substituted).length; }
+function renderTrackRef() { const el=document.getElementById('track-ref-grid'); el.innerHTML=Object.values(TRACKS).map(t=>`<div class="track-ref-item"><span><span class="font-mono font-semibold">${t.id}</span> <span class="text-muted">${t.name}</span></span><span>${fmtINR(t.rate)}/h · min ${t.minBillingHours}h</span></div>`).join(''); }
+
+function bkDragStart(e,id){S.dragBookingId=id;e.dataTransfer.setData('text/plain',id);} function bkDragEnd(){S.dragBookingId=null;document.querySelectorAll('.plan-cell.drag-over').forEach(c=>c.classList.remove('drag-over'));}
+function planCellDragOver(e,cell){if(!S.dragBookingId)return;e.preventDefault();cell.classList.add('drag-over');} function planCellDragLeave(cell){cell.classList.remove('drag-over');}
+function planCellDrop(e,cell,projId,day){
+  e.preventDefault();cell.classList.remove('drag-over');
+  if(!S.dragBookingId||!S.result)return; const b=S.result.bookings.find(x=>x.id===S.dragBookingId); if(!b||b.projectId!==projId||b.day===day)return;
+  b.day=day;b.isClubbed=false;b.clubGroupId=null;
+  const recomputed=recomputeAfterManualMove({...S.result,bookings:[...S.result.bookings]}); S.result=recomputed;
+  const delta=recomputed.totalSaving-S.baselineSaving; toast(`Moved · saving ${delta>=0?'+':''}${fmtINR(delta)} vs original plan`,'success');
+  renderPlanGrid(recomputed);renderSavingsPanel(recomputed);
+}
+function scheduleOverflow(bookingId, day) {
+  if(!S.result)return;
+  S.result=recomputeAfterManualMove({...S.result,bookings:S.result.bookings.map(b=>b.id===bookingId?{...b,day,overflow:false,isClubbed:false,clubGroupId:null}:b),overflow:S.result.overflow.filter(b=>b.id!==bookingId)});
+  const delta=S.result.totalSaving-S.baselineSaving; toast(`Scheduled into ${DAY_LABEL[day]} · saving ${delta>=0?'+':''}${fmtINR(delta)} vs original`,'success');
+  renderPlanGrid(S.result);renderSavingsPanel(S.result);
+}
+function resetPlan() { S.result=optimise(S.pendingProjects,S.weeklyCap);S.baselineSaving=S.result.totalSaving; renderPlanGrid(S.result);renderSavingsPanel(S.result); toast('Plan reset to optimised version','success'); }
+
+// Manual Planner
+function renderManual() { S.manualResult=buildEmptyPlan(S.pendingProjects.slice(0,S.weeklyCap)); S.manualRowAssign=Array.from({length:S.weeklyCap},()=>null); document.getElementById('manual-grid-title').textContent=`Weekly grid · ${S.weeklyCap} rows`; renderManualGrid(); renderManualPool(); renderManualProjectPool(); updateManualStats(); }
+
+function renderManualGrid() {
+  const tbody=document.getElementById('manual-tbody');tbody.innerHTML=''; const projectById=new Map(S.manualResult.projects.map(p=>[p.id,p]));
+  S.manualRowAssign.forEach((pid,rowIdx)=>{
+    const p=pid?projectById.get(pid):null; const tr=document.createElement('tr');
+    const projCell=p ?`<div class="flex items-start justify-between gap-2"><div><div class="font-semibold" style="font-size:11px">${p.vehicleMake}</div><div style="font-size:11px;color:var(--muted-fg)">${p.vehicleModel}</div><div style="font-size:10px;color:var(--muted-fg)">${p.totalSets} sample${p.totalSets===1?'':'s'}</div></div><button onclick="manualClearRow(${rowIdx})" style="font-size:10px;color:var(--muted-fg);cursor:pointer;background:none;border:none" title="Clear row">↩</button></div>` :`<div class="row-drop" id="row-drop-${rowIdx}" ondragover="manualRowDragOver(event,${rowIdx},this)" ondragleave="manualRowDragLeave(this)" ondrop="manualRowDrop(event,${rowIdx},this)">Drop a project here</div>`;
+    let cells=`<td class="sticky-col" style="min-width:130px;padding:8px 10px">${projCell}</td>`;
+    DAYS.forEach(d=>{
+      const bks=p?S.manualResult.bookings.filter(b=>b.projectId===p.id&&b.day===d&&!b.overflow):[];
+      cells+=`<td style="padding:6px;min-width:100px;vertical-align:top" ondragover="manualCellDragOver(event,this,'${pid||''}','${d}')" ondragleave="manualCellDragLeave(this)" ondrop="manualCellDrop(event,this,'${pid||''}','${d}')"><div class="space-y-1">${bks.map(b=>`<div class="test-chip ${b.isClubbed?'clubbed':'normal'}" draggable="true" data-bk="${b.id}" ondragstart="manualBkDragStart(event,'${b.id}')" ondragend="manualBkDragEnd()"><div class="font-semibold" style="font-size:10px">${TEST_TYPE_LABEL[b.testType]}</div><div style="font-size:9px;color:var(--muted-fg)">${b.trackId}${b.isClubbed?' ⚭':''}</div></div>`).join('')}</div></td>`;
+    }); tr.innerHTML=cells;tbody.appendChild(tr);
+  });
+}
+
+function renderManualPool() {
+  const pool=document.getElementById('manual-pool');pool.innerHTML='';
+  S.manualRowAssign.forEach((pid,ri)=>{
+    if(!pid)return; const p=S.manualResult.projects.find(x=>x.id===pid);if(!p)return; const unplaced=S.manualResult.bookings.filter(b=>b.projectId===pid&&b.overflow);
+    const div=document.createElement('div');div.className='mb-3';
+    div.innerHTML=`<div class="text-xs font-semibold mb-1">${p.vehicleMake} ${p.vehicleModel} <span class="text-muted">(${unplaced.length} unplaced)</span></div><div class="flex flex-wrap gap-1">${unplaced.length===0?`<span class="text-xs text-muted italic">All tests placed ✓</span>`:unplaced.map(b=>`<div class="pool-chip" draggable="true" data-bk="${b.id}" ondragstart="manualBkDragStart(event,'${b.id}')" ondragend="manualBkDragEnd()"><div class="font-semibold">${TEST_TYPE_LABEL[b.testType]}</div><div style="font-size:9px;color:var(--muted-fg)">${b.trackId} · ${b.durationMinutes}m</div></div>`).join('')}</div>`; pool.appendChild(div);
+  });
+  if(pool.innerHTML==='') pool.innerHTML='<p class="text-xs text-muted italic">Assign projects to rows first.</p>';
+}
+
+function renderManualProjectPool() {
+  const assignedIds=new Set(S.manualRowAssign.filter(Boolean)); const unassigned=S.manualResult.projects.filter(p=>!assignedIds.has(p.id));
+  document.getElementById('manual-unassigned-count').textContent=unassigned.length; const el=document.getElementById('manual-project-pool');el.innerHTML='';
+  if(unassigned.length===0){el.innerHTML='<p class="text-xs text-muted italic">All projects assigned.</p>';return;}
+  unassigned.forEach(p=>{
+    const div=document.createElement('div');div.className='pool-chip';div.draggable=true;
+    div.innerHTML=`<div class="font-semibold">${p.vehicleMake} ${p.vehicleModel}</div><div style="font-size:9px;color:var(--muted-fg)">${p.testTypes.length} test${p.testTypes.length===1?'':'s'} · ${p.totalSets} sample${p.totalSets===1?'':'s'}</div>`;
+    div.ondragstart=()=>{S.manualDragKind='project';S.manualDragId=p.id;}; div.ondragend=()=>{S.manualDragKind=null;S.manualDragId=null;}; el.appendChild(div);
+  });
+}
+
+function updateManualStats() {
+  const r=S.manualResult; const placed=r.bookings.filter(b=>!b.overflow).length;const total=r.bookings.length;
+  document.getElementById('manual-placed-badge').textContent=`${placed} / ${total} tests placed`;
+  document.getElementById('manual-sub-savings').textContent=fmtINR(r.saving1a+r.saving1b); document.getElementById('manual-club-savings').textContent=fmtINR(r.saving2);
+  renderTrackCostChart(r,'manual-track-chart','manual-track-list','manual-track-total');
+}
+
+function manualBkDragStart(e,id){S.manualDragKind='booking';S.manualDragId=id;} function manualBkDragEnd(){S.manualDragKind=null;S.manualDragId=null;document.querySelectorAll('.drag-over').forEach(c=>c.classList.remove('drag-over'));}
+function manualRowDragOver(e,rowIdx,el){if(S.manualDragKind!=='project'||S.manualRowAssign[rowIdx])return;e.preventDefault();el.classList.add('drag-over');} function manualRowDragLeave(el){el.classList.remove('drag-over');}
+function manualRowDrop(e,rowIdx,el){
+  e.preventDefault();el.classList.remove('drag-over'); if(S.manualDragKind!=='project'||S.manualRowAssign[rowIdx])return; const pid=S.manualDragId;
+  if(S.manualRowAssign.includes(pid)){toast('Project already in another row','error');return;}
+  S.manualRowAssign[rowIdx]=pid; S.manualDragKind=null;S.manualDragId=null; renderManualGrid();renderManualPool();renderManualProjectPool();
+}
+function manualClearRow(rowIdx){
+  const pid=S.manualRowAssign[rowIdx];if(!pid)return;
+  S.manualResult={...S.manualResult,bookings:S.manualResult.bookings.map(b=>b.projectId===pid?{...b,day:null,overflow:true,isClubbed:false,clubGroupId:null}:b)};
+  S.manualResult.overflow=S.manualResult.bookings.filter(b=>b.overflow); S.manualResult=recomputeAfterManualMove(S.manualResult); S.manualRowAssign[rowIdx]=null; renderManualGrid();renderManualPool();renderManualProjectPool();updateManualStats();
+}
+function manualCellDragOver(e,cell,projId,day){if(S.manualDragKind!=='booking'||!projId)return;const b=S.manualResult.bookings.find(x=>x.id===S.manualDragId);if(!b||b.projectId!==projId)return;e.preventDefault();cell.classList.add('drag-over');}
+function manualCellDragLeave(cell){cell.classList.remove('drag-over');}
+function manualCellDrop(e,cell,projId,day){
+  e.preventDefault();cell.classList.remove('drag-over'); if(S.manualDragKind!=='booking'||!projId)return;
+  const b=S.manualResult.bookings.find(x=>x.id===S.manualDragId); if(!b||b.projectId!==projId)return;
+  S.manualResult={...S.manualResult,bookings:S.manualResult.bookings.map(x=>x.id===b.id?{...x,day,overflow:false,isClubbed:false,clubGroupId:null}:x)};
+  S.manualResult.overflow=S.manualResult.bookings.filter(x=>x.overflow); S.manualResult=recomputeAfterManualMove(S.manualResult); S.manualDragKind=null;S.manualDragId=null; renderManualGrid();renderManualPool();updateManualStats();
+}
+function manualPoolDragOver(e){if(S.manualDragKind!=='booking')return;e.preventDefault();document.getElementById('manual-pool-card').classList.add('drag-over');}
+function manualPoolDragLeave(){document.getElementById('manual-pool-card').classList.remove('drag-over');}
+function manualPoolDrop(e){
+  e.preventDefault();document.getElementById('manual-pool-card').classList.remove('drag-over'); if(S.manualDragKind!=='booking')return; const bId=S.manualDragId;
+  S.manualResult={...S.manualResult,bookings:S.manualResult.bookings.map(b=>b.id===bId?{...b,day:null,overflow:true,isClubbed:false,clubGroupId:null}:b)};
+  S.manualResult.overflow=S.manualResult.bookings.filter(b=>b.overflow); S.manualResult=recomputeAfterManualMove(S.manualResult); S.manualDragKind=null;S.manualDragId=null; renderManualGrid();renderManualPool();updateManualStats();
+}
+function approveManual() { S.result=S.manualResult;S.baselineSaving=S.result.totalSaving; goTo('download'); }
+
+function renderDownload() { ['xlsx','pdf','json'].forEach(k=>document.getElementById(`chk-${k}`).checked=false); document.getElementById('all-done-card').classList.add('hidden'); }
+function checkAllDl() { const all=['xlsx','pdf','json'].every(k=>document.getElementById(`chk-${k}`).checked); document.getElementById('all-done-card').classList.toggle('hidden',!all); }
+
+function dlExcel() {
+  const r = S.result; if (!r) return;
+  if (typeof XLSX === 'undefined') { toast('Excel library not loaded', 'error'); return; }
+
+  const wb = XLSX.utils.book_new();
+  const projectById = new Map(r.projects.map(p => [p.id, p]));
+
+  // --- Rich Styling Objects ---
+  const headerStyle = { font: { bold: true, color: { rgb: "FFFFFF" } }, fill: { fgColor: { rgb: "121C32" } }, alignment: { horizontal: "center", vertical: "center" } };
+  const cellStyle = { alignment: { horizontal: "center", vertical: "center", wrapText: true } };
+  const boldStyle = { font: { bold: true }, alignment: { vertical: "center" } };
+  const currencyStyle = { alignment: { horizontal: "right" }, numFmt: "₹#,##0" };
+
+  // --- 1. Main Plan Sheet ---
+  const s1Data = [];
+  s1Data.push([{ v: "NATRAX Weekly Test Plan", s: { font: { sz: 16, bold: true, color: { rgb: "121C32" } } } }, "", "", "", "", "", ""]);
+  s1Data.push([""]); // Empty row spacing
+  
+  // Table Headers
+  s1Data.push([
+    { v: "Project", s: headerStyle }, { v: "Sets", s: headerStyle },
+    { v: "Monday", s: headerStyle }, { v: "Tuesday", s: headerStyle },
+    { v: "Wednesday", s: headerStyle }, { v: "Thursday", s: headerStyle }, { v: "Friday", s: headerStyle }
+  ]);
+
+  // Table Body
+  r.projects.forEach(p => {
+    const cells = {};
+    DAYS.forEach(d => {
+      const bks = r.bookings.filter(b => b.projectId === p.id && b.day === d && !b.overflow);
+      cells[d] = bks.map(b => {
+        const sub = b.substitutedFrom ? ` (${b.substitutedFrom}→${b.trackId})` : `[${b.trackId}]`;
+        const clubMark = b.isClubbed ? ' ⚭' : '';
+        return (TEST_TYPE_LABEL[b.testType] ?? b.testType) + sub + clubMark;
+      }).join('\n');
+    });
+    s1Data.push([
+      { v: `${p.isCarryover ? '[CO] ' : ''}${p.vehicleMake} ${p.vehicleModel}`, s: boldStyle },
+      { v: `${p.variantRef}+${p.variantTrial}`, s: cellStyle },
+      { v: cells.MON || '—', s: cellStyle }, { v: cells.TUE || '—', s: cellStyle }, 
+      { v: cells.WED || '—', s: cellStyle }, { v: cells.THU || '—', s: cellStyle }, { v: cells.FRI || '—', s: cellStyle }
+    ]);
+  });
+
+  if (r.overflow.length > 0) {
+    s1Data.push([""]); s1Data.push([{ v: "Carried to next week:", s: { font: { bold: true, color: { rgb: "D94A3A" } } } }]);
+    r.overflow.forEach(o => {
+      const p = projectById.get(o.projectId);
+      s1Data.push([{ v: `${p?.vehicleMake} ${p?.vehicleModel}`, s: boldStyle }, { v: TEST_TYPE_LABEL[o.testType], s: cellStyle }, { v: o.trackId, s: cellStyle }]);
+    });
+  }
+
+  const ws1 = XLSX.utils.aoa_to_sheet(s1Data);
+  ws1['!cols'] = [{ wch: 25 }, { wch: 8 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 }]; // Proper column widths
+  XLSX.utils.book_append_sheet(wb, ws1, 'Optimised Plan');
+
+  // --- 2. Financial Savings Sheet ---
+  const red = r.bookingsBefore > 0 ? Math.round((1 - r.bookingsAfter / r.bookingsBefore) * 100) : 0;
+  const s2Data = [
+    [{ v: "Financial & Efficiency Summary", s: { font: { sz: 14, bold: true, color: { rgb: "121C32" } } } }],
+    [""],
+    [{ v: "Saving Type", s: headerStyle }, { v: "Description", s: headerStyle }, { v: "Amount (₹)", s: headerStyle }],
+    [{ v: "Track Substitution (1a)", s: boldStyle }, { v: "Min billing hour reduction (T1/T2→T7)" }, { v: r.saving1a, s: currencyStyle }],
+    [{ v: "Track Substitution (1b)", s: boldStyle }, { v: "Hourly rate reduction difference" }, { v: r.saving1b, s: currencyStyle }],
+    [{ v: "Clubbing Optimisation (2)", s: boldStyle }, { v: "Avoided redundant minimum billing via grouping" }, { v: r.saving2, s: currencyStyle }],
+    [{ v: "Total Capital Saved", s: { font: { bold: true, color: { rgb: "2A9D6B" } } } }, { v: "Combined financial impact vs baseline", s: {font:{bold:true}} }, { v: r.totalSaving, s: { font: { bold: true, color: { rgb: "2A9D6B" } }, numFmt: "₹#,##0" } }],
+    [""],
+    [{ v: "Operational Efficiency", s: { ...headerStyle, fill: { fgColor: { rgb: "E59049" } } } }, { v: "Metric", s: { ...headerStyle, fill: { fgColor: { rgb: "E59049" } } } }, { v: "Value", s: { ...headerStyle, fill: { fgColor: { rgb: "E59049" } } } }],
+    [{ v: "Booking reduction", s: boldStyle }, { v: "Track footprints combined" }, { v: `${r.bookingsBefore} → ${r.bookingsAfter} blocks (${red}% reduction)`, s: { alignment: { horizontal: "right" } } }]
+  ];
+  
+  const ws2 = XLSX.utils.aoa_to_sheet(s2Data);
+  ws2['!cols'] = [{ wch: 28 }, { wch: 45 }, { wch: 20 }];
+  XLSX.utils.book_append_sheet(wb, ws2, 'Financial Summary');
+
+  const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+  triggerDownload(new Blob([out], { type: 'application/octet-stream' }), `NATRAX-Plan-${fmtDate()}.xlsx`);
+  toast('Professional Excel downloaded', 'success');
+}
+
+function dlPdf() {
+  const r = S.result; if (!r) return;
+  if (typeof window.jspdf === 'undefined' && typeof jsPDF === 'undefined') { toast('PDF library not loaded', 'error'); return; }
+  
+  const { jsPDF } = window.jspdf || { jsPDF: window.jsPDF };
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+  const ts = new Date();
+
+  // --- PDF Text Sanitizer ---
+  // jsPDF default fonts do not support Unicode (₹, —, →, ⚭). 
+  // This strips them out to prevent the garbled text encoding glitch.
+  const clean = (text) => String(text || '')
+    .replace(/₹/g, 'Rs. ')
+    .replace(/[–—]/g, '-')
+    .replace(/→/g, '->')
+    .replace(/⚭/g, '[C]')
+    .replace(/·/g, '-');
+
+  // --- Professional PDF Header ---
+  doc.setFillColor(18, 28, 50); // NATRAX primary dark blue
+  doc.rect(0, 0, doc.internal.pageSize.width, 70, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(22);
+  doc.setFont("helvetica", "bold");
+  doc.text("NATRAX Tyre Test Plan", 40, 44);
+  doc.setFontSize(10);
+  doc.setFont("helvetica", "normal");
+  doc.text(`Generated: ${ts.toLocaleString('en-IN')}   |   Status: APPROVED`, doc.internal.pageSize.width - 40, 42, { align: 'right' });
+  doc.setTextColor(17, 27, 48); // Reset
+
+  // --- Main Plan Table ---
+  const grid = r.projects.map(p => {
+    const cells = {};
+    DAYS.forEach(d => {
+      const bks = r.bookings.filter(b => b.projectId === p.id && b.day === d && !b.overflow);
+      cells[d] = bks.map(b => {
+        const sub = b.substitutedFrom ? ` (${b.substitutedFrom}->${b.trackId})` : `[${b.trackId}]`;
+        return clean(TEST_TYPE_LABEL[b.testType] ?? b.testType) + sub + (b.isClubbed ? ' [C]' : '');
+      }).join('\n');
+    });
+    return [
+      clean(`${p.isCarryover ? '[CO] ' : ''}${p.vehicleMake}\n${p.vehicleModel}`), 
+      `${p.variantRef}+${p.variantTrial}`, 
+      cells.MON || '-', cells.TUE || '-', cells.WED || '-', cells.THU || '-', cells.FRI || '-'
+    ];
+  });
+
+  doc.autoTable({
+    startY: 90,
+    head: [['Project', 'Sets', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']],
+    body: grid,
+    theme: 'grid',
+    styles: { fontSize: 9, cellPadding: 6, valign: 'middle', font: 'helvetica', textColor: [40, 40, 40] },
+    headStyles: { fillColor: [27, 45, 79], textColor: [255, 255, 255], fontStyle: 'bold', halign: 'center' },
+    columnStyles: { 0: { cellWidth: 120, fontStyle: 'bold' }, 1: { halign: 'center', cellWidth: 40 }, 2: { halign: 'center' }, 3: { halign: 'center' }, 4: { halign: 'center' }, 5: { halign: 'center' }, 6: { halign: 'center' } },
+    alternateRowStyles: { fillColor: [244, 246, 249] },
+    margin: { left: 40, right: 40 }
+  });
+
+  // --- Financial Summary Table ---
+  const red = r.bookingsBefore > 0 ? Math.round((1 - r.bookingsAfter / r.bookingsBefore) * 100) : 0;
+  let finalY = doc.lastAutoTable.finalY + 40;
+  
+  // Page break protection
+  if (finalY > doc.internal.pageSize.height - 120) { doc.addPage(); finalY = 50; }
+
+  doc.setFontSize(14);
+  doc.setFont("helvetica", "bold");
+  doc.text('Financial & Efficiency Summary', 40, finalY);
+
+  doc.autoTable({
+    startY: finalY + 15,
+    head: [['Metric / Saving Type', 'Description', 'Impact']],
+    body: [
+      ['Track Substitution (1a)', 'Min billing hour reduction (e.g. T1/T2 -> T7)', clean(fmtINR(r.saving1a))],
+      ['Track Substitution (1b)', 'Hourly rate reduction difference', clean(fmtINR(r.saving1b))],
+      ['Clubbing Optimisation (2)', 'Avoided redundant minimum billing via grouping', clean(fmtINR(r.saving2))],
+      ['Total Capital Saved', 'Combined financial impact vs baseline', clean(fmtINR(r.totalSaving))],
+      ['Operational Efficiency', 'Booking footprint reduction', `${r.bookingsBefore} -> ${r.bookingsAfter} blocks (${red}% reduction)`]
+    ],
+    theme: 'grid',
+    styles: { fontSize: 9, cellPadding: 6, valign: 'middle' },
+    headStyles: { fillColor: [229, 144, 73], textColor: [255, 255, 255], fontStyle: 'bold' }, // Accent orange header
+    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 160 }, 2: { halign: 'right', fontStyle: 'bold' } },
+    alternateRowStyles: { fillColor: [250, 250, 250] },
+    margin: { left: 40, right: 40, bottom: 40 }
+  });
+
+  // --- PDF Footer (Page Numbers) ---
+  const pageCount = doc.internal.getNumberOfPages();
+  for (let i = 1; i <= pageCount; i++) {
+    doc.setPage(i);
+    doc.setFontSize(8);
+    doc.setTextColor(150);
+    doc.text(`NATRAX Tyre Planner - Confidential - Page ${i} of ${pageCount}`, doc.internal.pageSize.width / 2, doc.internal.pageSize.height - 20, { align: 'center' });
+  }
+
+  doc.save(`NATRAX-Plan-${fmtDate()}.pdf`);
+  toast('Professional PDF downloaded', 'success');
+}
+
+function dlJson() {
+  const r=S.result;if(!r)return; const stamp=fmtStamp();
+  const data={sessionDate:stamp,generatedAt:new Date().toISOString(),projects:r.projects,requirements:r.requirements,bookings:r.bookings,clubGroups:r.clubGroups,savings:{saving1a:r.saving1a,saving1b:r.saving1b,saving2:r.saving2,totalSaving:r.totalSaving},bookingsBefore:r.bookingsBefore,bookingsAfter:r.bookingsAfter};
+  triggerDownload(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),`planning-${stamp}.json`); toast('Planning JSON downloaded','success');
+}
+
+function resetAll() { S.step='welcome';S.carryover=[];S.planningFileDate='';S.parseResult=null;S.pendingProjects=[];S.weeklyCap=7;S.result=null;S.baselineSaving=0;S.manualResult=null;S.manualRowAssign=[]; document.getElementById('json-confirm').classList.add('hidden'); document.getElementById('fi-json').value='';document.getElementById('fi-xlsx').value=''; goTo('welcome'); }
+
+window.addEventListener('DOMContentLoaded',()=>{ renderNav(); renderTrackRef(); });
+(()=>{ const origGoTo=window.goTo||goTo; window.goTo=function(stepId){ origGoTo(stepId); if(stepId==='preview'&&S.parseResult) renderPreview(); }; })();
+renderNav();
+</script>
+</body>
+</html>
